@@ -1054,7 +1054,6 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
 
   function syncFreeValue(questionNumber: number, value: string) {
     freeInputs.get(questionNumber)?.setValue(value);
-    (pdfViewer as unknown as { setFreeValue?: (q: number, v: string) => void })?.setFreeValue?.(questionNumber, value);
   }
 
   function writeNumericNative(questionNumber: number, value: string, commit = false): boolean {
@@ -1377,8 +1376,6 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
       freeResponses: freeMap,
       onNumericInput: (questionNumber, value) => writeNumericNative(questionNumber, value),
       onNumericSubmit: (questionNumber, value) => writeNumericNative(questionNumber, value, true) && submitNative(questionNumber),
-      onFreeInput: (questionNumber, value) => writeFreeNative(questionNumber, value),
-      onFreeSubmit: (questionNumber, value) => writeFreeNative(questionNumber, value, true) && submitNative(questionNumber),
       answeredQuestions,
       onChoose: (questionNumber, optionValue) => { chooseNative(questionNumber, optionValue); },
       onSubmit: (questionNumber) => submitNative(questionNumber),

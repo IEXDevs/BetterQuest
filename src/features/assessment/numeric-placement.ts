@@ -7,13 +7,6 @@ export function numericResponsePlacement(runs: PdfTextRun[], question: number,
   return textResponsePlacement(runs, question, pages, { minHeight: 24, maxHeight: 36, minWidth: 180 });
 }
 
-/** Taller multi-line variant for free responses. Shares the same measured-gap
- * rule: no blank gap, no overlay — the response desk stays the fallback. */
-export function freeResponsePlacement(runs: PdfTextRun[], question: number,
-  pages: ReadonlyMap<number, { width: number; height: number }>) {
-  return textResponsePlacement(runs, question, pages, { minHeight: 56, maxHeight: 132, minWidth: 220 });
-}
-
 function textResponsePlacement(runs: PdfTextRun[], question: number,
   pages: ReadonlyMap<number, { width: number; height: number }>,
   limits: { minHeight: number; maxHeight: number; minWidth: number }) {

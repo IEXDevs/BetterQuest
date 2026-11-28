@@ -1,8 +1,8 @@
 import { mapPdfOptionLabels, parseQuestionBoundary, extractQuestionPoints, clean, type PdfOptionTarget, type PdfTextRun } from '../../adapters/quest/assessment';
 import { celebrateScreen, flashScreen } from './celebration';
 import { isBetterQuestDebug } from '../../shared/debug';
-import { createFreeResponse, createNumericResponse, NUMERIC_RESPONSE_STYLES, type FreeResponse, type NumericResponse } from './numeric-response';
-import { freeResponsePlacement, numericResponsePlacement } from './numeric-placement';
+import { createNumericResponse, NUMERIC_RESPONSE_STYLES, type FreeResponse, type NumericResponse } from './numeric-response';
+import { numericResponsePlacement } from './numeric-placement';
 
 export interface InteractivePdfPage {
   width: number;
@@ -25,8 +25,6 @@ export interface InteractivePdfOptions {
   freeResponses?: ReadonlyMap<number, FreeResponse>;
   onNumericInput?: (questionNumber: number, value: string) => boolean;
   onNumericSubmit?: (questionNumber: number, value: string) => boolean;
-  onFreeInput?: (questionNumber: number, value: string) => boolean;
-  onFreeSubmit?: (questionNumber: number, value: string) => boolean;
   answeredQuestions?: ReadonlySet<number>;
   onChoose: (questionNumber: number, optionValue: number) => void;
   onSubmit?: (questionNumber: number) => boolean;
@@ -122,6 +120,23 @@ async function openPdfDocument(url: string, signal: AbortSignal): Promise<Intera
     releaseWorkerUrl();
     throw error;
   }
+}
+
+function optionLabelFace(target: PdfOptionTarget, pageWidth: number, pageHeight: number) {
+  const fontHeight = Math.max(1, target.height);
+  const marker = clean(target.text).match(/^([1-9]|[a-iA-I])(?:\.|\))?/);
+  const glyphWidth = fontHeight * (marker?.[1] && /[a-i]/i.test(marker[1]) ? 0.68 : 0.56);
+  const markerWidth = Math.min(target.width, glyphWidth);
+  const width = glyphWidth + fontHeight * 0.22;
+  const height = fontHeight * 0.92;
+  const centerX = target.left + markerWidth / 2;
+  const centerY = target.top + target.height / 2;
+  return {
+    left: Math.max(0, Math.min(pageWidth - width, centerX - width / 2)),
+    top: Math.max(0, Math.min(pageHeight - height, centerY - height / 2)),
+    width,
+    height,
+  };
 }
 
 function hitArea(
@@ -237,31 +252,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
     .pdf-numeric-response{position:absolute;z-index:3;background:var(--bq-surface,#fff);border-radius:5px;padding:calc(4px * var(--bq-pdf-zoom,1))}
     .pdf-numeric-response input,.pdf-numeric-response button{min-height:0;height:100%;padding:calc(6px * var(--bq-pdf-zoom,1)) calc(8px * var(--bq-pdf-zoom,1));font-size:clamp(12px,calc(14px * var(--bq-pdf-zoom,1)),20px)}
     .pdf-numeric-response button[data-valid="true"]{background:linear-gradient(135deg,#16a34a,#15803d);border-color:#15803d;color:#fff}
-    .pdf-free-response{position:absolute;z-index:3;display:flex;flex-direction:column;gap:calc(6px * var(--bq-pdf-zoom,1));padding:calc(10px * var(--bq-pdf-zoom,1));border:1px solid #c7d2fe;border-radius:calc(10px * var(--bq-pdf-zoom,1));background:linear-gradient(180deg,#ffffff 0%,#f5f3ff 100%);box-shadow:0 calc(4px * var(--bq-pdf-zoom,1)) calc(14px * var(--bq-pdf-zoom,1)) rgba(99,102,241,.22)}
-    .pdf-free-response[data-correct="true"]{border-color:#16a34a;background:linear-gradient(180deg,#f0fdf4 0%,#ecfdf5 100%);box-shadow:0 calc(4px * var(--bq-pdf-zoom,1)) calc(14px * var(--bq-pdf-zoom,1)) rgba(22,163,74,.25)}
-    .pdf-free-response[data-invalid="true"] textarea{border-color:#dc2626;box-shadow:0 0 0 calc(2px * var(--bq-pdf-zoom,1)) rgba(220,38,38,.25)}
-    .pdf-free-head{display:flex;align-items:center;gap:calc(6px * var(--bq-pdf-zoom,1));font:750 calc(11px * var(--bq-pdf-zoom,1))/1.2 ui-rounded,"Avenir Next",sans-serif;color:#4338ca;letter-spacing:.02em}
-    .pdf-free-head .pdf-free-badge{display:grid;place-items:center;min-width:calc(20px * var(--bq-pdf-zoom,1));height:calc(20px * var(--bq-pdf-zoom,1));padding:0 calc(6px * var(--bq-pdf-zoom,1));border-radius:999px;background:#4f46e5;color:#fff;font-size:calc(11px * var(--bq-pdf-zoom,1))}
-    .pdf-free-response[data-correct="true"] .pdf-free-head{color:#15803d}
-    .pdf-free-response[data-correct="true"] .pdf-free-head .pdf-free-badge{background:#16a34a}
-    .pdf-free-response textarea{box-sizing:border-box;width:100%;min-height:calc(32px * var(--bq-pdf-zoom,1));padding:calc(6px * var(--bq-pdf-zoom,1)) calc(8px * var(--bq-pdf-zoom,1));border:1px solid #cbd5e1;border-radius:calc(6px * var(--bq-pdf-zoom,1));background:#fff;color:#0f172a;font:400 calc(14px * var(--bq-pdf-zoom,1))/1.4 ui-rounded,"Avenir Next",sans-serif;resize:vertical}
-    /* The measured PDF gap is a ceiling, not the card's desired height. Keep
-       controls inside that gap; the in-flow fallback stays natural. */
-    .pdf-free-response:not(.pdf-free-flow){overflow:auto}
-    .pdf-free-response > *{flex-shrink:0}
-    .pdf-free-response textarea:focus{outline:none;border-color:#6366f1;box-shadow:0 0 0 calc(2px * var(--bq-pdf-zoom,1)) rgba(99,102,241,.3)}
-    /* In-flow fallback: appended below the rendered page when the PDF has no
-       blank gap to overlay. Static layout, full page width, never covers text. */
-    .pdf-free-response.pdf-free-flow{position:static;width:auto;margin:calc(8px * var(--bq-pdf-zoom,1)) calc(12px * var(--bq-pdf-zoom,1)) calc(12px * var(--bq-pdf-zoom,1))}
-    .pdf-free-foot{display:flex;align-items:center;gap:calc(8px * var(--bq-pdf-zoom,1))}
-    .pdf-free-foot button{display:inline-flex;align-items:center;justify-content:center;height:calc(32px * var(--bq-pdf-zoom,1));min-height:0;gap:calc(6px * var(--bq-pdf-zoom,1));padding:calc(6px * var(--bq-pdf-zoom,1)) calc(10px * var(--bq-pdf-zoom,1));border:0;border-radius:calc(6px * var(--bq-pdf-zoom,1));background:linear-gradient(135deg,#6366f1,#4f46e5);color:#fff;font:750 calc(14px * var(--bq-pdf-zoom,1))/1 ui-rounded,"Avenir Next",sans-serif;cursor:pointer;box-shadow:0 calc(3px * var(--bq-pdf-zoom,1)) calc(10px * var(--bq-pdf-zoom,1)) rgba(99,102,241,.35)}
-    .pdf-free-foot button:hover:not(:disabled){background:linear-gradient(135deg,#4f46e5,#4338ca)}
-    .pdf-free-foot button:disabled{opacity:.55;cursor:not-allowed}
-    .pdf-free-foot button[data-valid="true"]{background:linear-gradient(135deg,#16a34a,#15803d)}
-    .pdf-free-foot button[data-valid="true"]:hover:not(:disabled){background:linear-gradient(135deg,#15803d,#166534)}
-    :host([data-dark-pages="true"]) .pdf-free-response{background:linear-gradient(180deg,#1e1b4b 0%,#312e81 100%);border-color:#818cf8}
-    :host([data-dark-pages="true"]) .pdf-free-head{color:#e0e7ff}
-    :host([data-dark-pages="true"]) .pdf-free-response textarea{background:#0f172a;color:#e2e8f0;border-color:#475569}
+
     :host{
       display:block!important;
       width:100%!important;
@@ -311,7 +302,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
     [data-betterquest="view-toggle"]>a:hover{color:var(--bq-text,#18253a);background:color-mix(in srgb,var(--bq-surface,#fff) 70%,transparent)}
     [data-betterquest="view-toggle"]>a[data-betterquest-view-active="true"]{background:linear-gradient(135deg,#8b5cf6,#7c3aed);color:#fff;box-shadow:0 1px 4px #00000024}
     [data-betterquest="view-toggle"]>a:focus-visible{outline:2px solid #7c3aed;outline-offset:1px}
-    .tool-btn:focus-visible,.zoom button:focus-visible,.option-hit:focus-visible,.pdf-submit-btn:focus-visible,.submit-pill:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+    .tool-btn:focus-visible,.zoom button:focus-visible,.pdf-submit-btn:focus-visible,.submit-pill:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
     .zoom{display:flex;align-items:center;gap:6px}
     .zoom button{width:32px;height:32px;border:1px solid var(--bq-border,#d7e2f0);border-radius:6px;background:var(--bq-raised,#eef3f6);color:var(--bq-text,#18253a);font:800 16px/1 inherit;cursor:pointer}
     .pages{
@@ -360,128 +351,121 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
     .option-hit{
       position:absolute;
       z-index:10;
-      display:grid;
-      place-items:center;
-      width:calc(40px * var(--bq-pdf-zoom, 1))!important;
-      height:calc(40px * var(--bq-pdf-zoom, 1))!important;
-      border-radius:calc(18px * var(--bq-pdf-zoom, 1))!important;
-      border:calc(2px * var(--bq-pdf-zoom, 1)) solid #6366f1;
-      background:#ffffff;
+      padding:0;
+      border:0;
+      background:transparent;
       color:#4338ca;
-      font:800 calc(15px * var(--bq-pdf-zoom, 1))/1 ui-rounded,"Avenir Next",system-ui,sans-serif;
-      box-shadow:0 calc(1px * var(--bq-pdf-zoom, 1)) calc(4px * var(--bq-pdf-zoom, 1)) rgba(79,70,229,.25);
       cursor:pointer;
       box-sizing:border-box;
-      transform:translate(calc(5px * var(--bq-pdf-zoom, 1)),calc(3px * var(--bq-pdf-zoom, 1)));
-      transition:transform .15s cubic-bezier(.16,1,.3,1),background .15s ease,border-color .15s ease,box-shadow .15s ease,color .15s ease;
     }
-    .option-hit::before{
-      content:'';
+    .option-hit-face{
       position:absolute;
-      inset:calc(-4px * var(--bq-pdf-zoom, 1)) calc(-8px * var(--bq-pdf-zoom, 1));
+      display:grid;
+      place-items:center;
+      container-type:size;
+      border:1px solid #6366f1;
       border-radius:999px;
-      pointer-events:auto;
+      background:#ffffff;
+      color:#4338ca;
+      font-family:ui-rounded,"Avenir Next",system-ui,sans-serif;
+      font-weight:800;
+      line-height:1;
+      box-shadow:0 1px 3px rgba(79,70,229,.22);
+      pointer-events:none;
+      transition:background .15s ease,border-color .15s ease,box-shadow .15s ease,color .15s ease;
     }
-    :host([data-dark-pages="true"]) .option-hit{
+    .option-hit-digit{font-size:72cqh;line-height:1}
+    .option-hit:focus-visible{outline:none}
+    .option-hit:focus-visible .option-hit-face{outline:2px solid #2563eb;outline-offset:2px}
+    :host([data-dark-pages="true"]) .option-hit-face{
       background:#18253a;
       color:#e0e7ff;
       border-color:#818cf8;
-      box-shadow:0 calc(1px * var(--bq-pdf-zoom, 1)) calc(4px * var(--bq-pdf-zoom, 1)) rgba(0,0,0,.45);
+      box-shadow:0 1px 3px rgba(0,0,0,.45);
     }
-    .option-hit:hover,.option-hit:focus-visible{
-      transform:translate(calc(5px * var(--bq-pdf-zoom, 1)),calc(5px * var(--bq-pdf-zoom, 1))) scale(1.08);
+    .option-hit:hover .option-hit-face,.option-hit:focus-visible .option-hit-face{
       border-color:#4338ca;
       background:#4f46e5;
       color:#fff;
-      box-shadow:0 calc(3px * var(--bq-pdf-zoom, 1)) calc(10px * var(--bq-pdf-zoom, 1)) rgba(79,70,229,.45);
+      box-shadow:0 2px 7px rgba(79,70,229,.42);
     }
-    :host([data-dark-pages="true"]) .option-hit:hover,
-    :host([data-dark-pages="true"]) .option-hit:focus-visible{
+    :host([data-dark-pages="true"]) .option-hit:hover .option-hit-face,
+    :host([data-dark-pages="true"]) .option-hit:focus-visible .option-hit-face{
       border-color:#a5b4fc;
       background:#6366f1;
       color:#fff;
     }
-    .option-hit:active{
-      transform:translate(calc(5px * var(--bq-pdf-zoom, 1)),calc(5px * var(--bq-pdf-zoom, 1))) scale(1.02);
-    }
     .option-hit[hidden]{
       display:none!important;
     }
-    .option-hit[aria-pressed="true"]{
-      border:calc(2px * var(--bq-pdf-zoom, 1)) solid #312e81;
+    .option-hit[aria-pressed="true"] .option-hit-face{
+      border:1px solid #312e81;
       background:#4f46e5;
       color:#fff;
-      transform:translate(calc(5px * var(--bq-pdf-zoom, 1)),calc(5px * var(--bq-pdf-zoom, 1))) scale(1.06);
-      box-shadow:0 0 0 calc(3px * var(--bq-pdf-zoom, 1)) rgba(79,70,229,.35),0 calc(3px * var(--bq-pdf-zoom, 1)) calc(8px * var(--bq-pdf-zoom, 1)) rgba(49,46,129,.5);
+      box-shadow:0 0 0 2px rgba(79,70,229,.35),0 2px 6px rgba(49,46,129,.45);
     }
-    :host([data-dark-pages="true"]) .option-hit[aria-pressed="true"]{
+    :host([data-dark-pages="true"]) .option-hit[aria-pressed="true"] .option-hit-face{
       border-color:#c7d2fe;
       background:#6366f1;
       color:#fff;
-      box-shadow:0 0 0 calc(3px * var(--bq-pdf-zoom, 1)) rgba(129,140,248,.4),0 calc(3px * var(--bq-pdf-zoom, 1)) calc(8px * var(--bq-pdf-zoom, 1)) rgba(0,0,0,.5);
+      box-shadow:0 0 0 2px rgba(129,140,248,.4),0 2px 6px rgba(0,0,0,.5);
     }
-    .option-hit.is-wrong{
+    .option-hit.is-wrong .option-hit-face{
       border-color:#b91c1c;
       background:#dc2626;
       color:#fff;
-      box-shadow:0 calc(2px * var(--bq-pdf-zoom, 1)) calc(6px * var(--bq-pdf-zoom, 1)) rgba(220,38,38,.45);
+      box-shadow:0 1px 4px rgba(220,38,38,.45);
     }
-    .option-hit.is-wrong::before{
-      display:none;
-    }
-    .option-hit.is-wrong::after{
+    .option-hit.is-wrong .option-hit-face::after{
       content:'✕';
       position:absolute;
-      left:calc(100% + 6px);
+      left:calc(100% + 3px);
       right:auto;
       top:50%;
       display:grid;
       place-items:center;
-      width:calc(22px * var(--bq-pdf-zoom, 1));
-      height:calc(22px * var(--bq-pdf-zoom, 1));
+      width:14px;
+      height:14px;
       border-radius:50%;
       background:#dc2626;
       color:#fff;
-      font:800 calc(12px * var(--bq-pdf-zoom, 1))/1 ui-rounded,"Avenir Next",sans-serif;
+      font:800 10px/1 ui-rounded,"Avenir Next",sans-serif;
       transform:translateY(-50%);
-      box-shadow:0 calc(2px * var(--bq-pdf-zoom, 1)) calc(6px * var(--bq-pdf-zoom, 1)) rgba(220,38,38,.45);
+      box-shadow:0 1px 4px rgba(220,38,38,.45);
       pointer-events:none;
     }
-    .option-hit.is-correct{
-      border:calc(2px * var(--bq-pdf-zoom, 1)) solid #15803d;
+    .option-hit.is-correct .option-hit-face{
+      border:1px solid #15803d;
       background:#16a34a;
       color:#fff;
-      box-shadow:0 calc(2px * var(--bq-pdf-zoom, 1)) calc(8px * var(--bq-pdf-zoom, 1)) rgba(22,163,74,.5);
+      box-shadow:0 1px 5px rgba(22,163,74,.5);
       animation:bq-rainbow 2.4s linear infinite;
     }
-    .option-hit.is-correct::before{
-      display:none;
-    }
-    .option-hit.is-correct::after{
+    .option-hit.is-correct .option-hit-face::after{
       content:'✓';
       position:absolute;
-      left:calc(100% + 6px);
+      left:calc(100% + 3px);
       right:auto;
       top:50%;
       display:grid;
       place-items:center;
-      width:calc(22px * var(--bq-pdf-zoom, 1));
-      height:calc(22px * var(--bq-pdf-zoom, 1));
+      width:14px;
+      height:14px;
       border-radius:50%;
       background:#16a34a;
       color:#fff;
-      font:800 calc(13px * var(--bq-pdf-zoom, 1))/1 ui-rounded,"Avenir Next",sans-serif;
+      font:800 10px/1 ui-rounded,"Avenir Next",sans-serif;
       transform:translateY(-50%);
-      box-shadow:0 calc(2px * var(--bq-pdf-zoom, 1)) calc(8px * var(--bq-pdf-zoom, 1)) rgba(22,163,74,.55);
+      box-shadow:0 1px 5px rgba(22,163,74,.55);
       pointer-events:none;
     }
     @keyframes bq-rainbow{
-      0%,100%{box-shadow:0 0 0 calc(3px * var(--bq-pdf-zoom, 1)) rgba(245,158,11,.45),0 0 calc(14px * var(--bq-pdf-zoom, 1)) rgba(245,158,11,.5)}
-      25%{box-shadow:0 0 0 calc(3px * var(--bq-pdf-zoom, 1)) rgba(34,197,94,.5),0 0 calc(14px * var(--bq-pdf-zoom, 1)) rgba(34,197,94,.55)}
-      50%{box-shadow:0 0 0 calc(3px * var(--bq-pdf-zoom, 1)) rgba(59,130,246,.5),0 0 calc(14px * var(--bq-pdf-zoom, 1)) rgba(59,130,246,.55)}
-      75%{box-shadow:0 0 0 calc(3px * var(--bq-pdf-zoom, 1)) rgba(168,85,247,.5),0 0 calc(14px * var(--bq-pdf-zoom, 1)) rgba(168,85,247,.55)}
+      0%,100%{box-shadow:0 0 0 2px rgba(245,158,11,.45),0 0 9px rgba(245,158,11,.5)}
+      25%{box-shadow:0 0 0 2px rgba(34,197,94,.5),0 0 9px rgba(34,197,94,.55)}
+      50%{box-shadow:0 0 0 2px rgba(59,130,246,.5),0 0 9px rgba(59,130,246,.55)}
+      75%{box-shadow:0 0 0 2px rgba(168,85,247,.5),0 0 9px rgba(168,85,247,.55)}
     }
-    @media(prefers-reduced-motion:reduce){.option-hit.is-correct{animation:none}.verdict-toast{animation:none}}
+    @media(prefers-reduced-motion:reduce){.option-hit.is-correct .option-hit-face{animation:none}.verdict-toast{animation:none}}
     .loading,.error{display:grid;place-items:center;min-height:280px;padding:28px;text-align:center;color:var(--bq-text,#18253a)}
     .error{color:var(--bq-warning,#a96645)}
     .pdf-submit-btn{
@@ -514,7 +498,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
     .pdf-submit-btn[data-failed="true"]{background:linear-gradient(135deg,#b45309,#92400e)}
     .pdf-submit-btn[data-failed="true"]:hover{background:linear-gradient(135deg,#92400e,#78350a)}
     @keyframes pdf-pop-in{from{opacity:0;transform:translateY(-4px) scale(.95)}to{opacity:1;transform:translateY(0) scale(1)}}
-    @media(prefers-reduced-motion:reduce){.option-hit,.option-hit::before,.pdf-submit-btn{transition:none;animation:none}}
+    @media(prefers-reduced-motion:reduce){.option-hit-face,.pdf-submit-btn{transition:none;animation:none}}
   `;
   const shell = document.createElement('div'); shell.className = 'shell';
   const toolbar = document.createElement('div'); toolbar.className = 'toolbar';
@@ -649,7 +633,6 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
   let numericResponses = new Map(options.numericResponses || []);
   let freeResponses = new Map(options.freeResponses || []);
   const numericInputs = new Map<number, ReturnType<typeof createNumericResponse>>();
-  const freeInputs = new Map<number, ReturnType<typeof createFreeResponse>>();
   let pdfRuns: PdfTextRun[] = [];
   let paintChoices: () => void = () => { };
 
@@ -909,11 +892,9 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
         if (!doc) return;
         for (const input of numericInputs.values()) input.element.remove();
         numericInputs.clear();
-        for (const input of freeInputs.values()) input.element.remove();
-        freeInputs.clear();
         // Rebuild from scratch: this runs again when the question map grows.
         for (const { root: pageRoot } of pageElements.values()) {
-          pageRoot.querySelectorAll('.question-anchor, .option-hit, .pdf-free-response, .pdf-numeric-response').forEach(node => node.remove());
+          pageRoot.querySelectorAll('.question-anchor, .option-hit, .pdf-numeric-response').forEach(node => node.remove());
         }
         const targets = mapPdfOptionLabels(pdfRuns, optionMaximums);
         if (isBetterQuestDebug(document)) {
@@ -1012,73 +993,13 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
           page.root.append(numeric.element); numericInputs.set(question, numeric);
         }
 
-        const mountFreeCard = (question: number, response: FreeResponse) => {
-          const free = createFreeResponse(document, question, response,
-            value => options.onFreeInput?.(question, value) ?? false,
-            value => options.onFreeSubmit?.(question, value) ?? false);
-          free.submit.textContent = '✓';
-          free.submit.setAttribute('aria-label', `Submit question ${question}`);
-          free.submit.title = `Submit question ${question}`;
-          const card = free.element;
-          card.classList.add('pdf-free-response');
-          const head = document.createElement('div'); head.className = 'pdf-free-head';
-          const badge = document.createElement('span'); badge.className = 'pdf-free-badge'; badge.textContent = `Q${question}`;
-          const label = document.createElement('span'); label.textContent = 'Your answer';
-          head.append(badge, label);
-          card.prepend(head);
-          const foot = card.querySelector('.free-row');
-          if (foot) foot.classList.add('pdf-free-foot');
-          card.hidden = currentAnswered.has(question) && !keptCorrect.has(question);
-          if (keptCorrect.has(question)) {
-            card.dataset.correct = 'true';
-            free.input.readOnly = true;
-            free.submit.disabled = true;
-          }
-          freeInputs.set(question, free);
-          return free;
-        };
-
-        for (const [question, response] of freeResponses) {
-          if (currentAnswered.has(question) && !keptCorrect.has(question)) {
-            // Answered free responses stay in the desk; the PDF keeps only the anchor.
-            continue;
-          }
-          const area = freeResponsePlacement(pdfRuns, question, pageElements);
-          if (area) {
-            const page = pageElements.get(area.page);
-            if (page) {
-              const card = mountFreeCard(question, response).element;
-              card.style.left = `${area.left}%`; card.style.top = `${area.top}%`;
-              card.style.width = `${area.width}%`; card.style.maxHeight = `${area.height}%`;
-              page.root.append(card);
-              continue;
-            }
-          }
-          // Guaranteed spot: no blank gap on this PDF, so append an in-flow
-          // answer card below the rendered page where the question starts.
-          // It lives under the canvas (never over question text) and is always
-          // present, even on tightly-packed PDFs.
-          const boundary = firstBoundaryRun.get(question);
-          const flowPage = (boundary && pageElements.get(boundary.page)) || pageElements.get(1);
-          if (!flowPage) continue;
-          const card = mountFreeCard(question, response).element;
-          card.classList.add('pdf-free-flow');
-          // The page root pins an aspect ratio for the canvas; release it so
-          // the in-flow card extends the page instead of overflowing it. The
-          // canvas keeps width:100%/height:auto, so the image ratio is kept.
-          flowPage.root.style.aspectRatio = '';
-          flowPage.root.append(card);
-        }
 
         // A zero/negative count is an explicit text response, never a guessed choice count.
         if ([...optionMaximums.values()].every(max => max <= 0) && (numericResponses.size || freeResponses.size)) {
           const parts: string[] = [];
           if (numericInputs.size < numericResponses.size) parts.push('in response desk');
-          const unplacedFree = [...freeResponses.keys()].filter(q => !freeInputs.has(q) && !currentAnswered.has(q));
-          const placedFree = [...freeResponses.keys()].filter(q => freeInputs.has(q) && !currentAnswered.has(q));
-          let freeLabel = '';
-          if (placedFree.length) freeLabel = `${placedFree.length} free ${placedFree.length === 1 ? 'answer' : 'answers'}`;
-          if (unplacedFree.length) freeLabel += `${freeLabel ? ' · ' : ''}${unplacedFree.length} free ${unplacedFree.length === 1 ? 'answer' : 'answers'} in response desk`;
+          const pendingFree = [...freeResponses.keys()].filter(q => !currentAnswered.has(q));
+          const freeLabel = pendingFree.length ? `${pendingFree.length} free ${pendingFree.length === 1 ? 'answer' : 'answers'} in sidebar` : '';
           const numericLabel = numericResponses.size ? `Numeric answers${parts.length ? ` ${parts.join(' ')}` : ''}` : '';
           const combined = [numericLabel, freeLabel].filter(Boolean).join(' · ');
           meta.textContent = `${doc.pageCount} pages · ${combined || 'Text answers'}`;
@@ -1272,9 +1193,24 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
           const textClean = clean(target.text);
           const match = textClean.match(/^([1-9]|[a-iA-I])(?:\.|\)|\s|$)/);
           const label = match ? match[1].toUpperCase() : String(target.optionValue);
-          button.textContent = label;
+          const face = document.createElement('span');
+          face.className = 'option-hit-face';
+          const digit = document.createElement('span');
+          digit.className = 'option-hit-digit';
+          digit.textContent = label;
+          face.append(digit);
+          button.append(face);
           button.setAttribute('aria-label', `Select option ${target.optionValue} for question ${target.questionNumber}`); button.setAttribute('aria-pressed', 'false');
           button.style.left = `${area.left}%`; button.style.top = `${area.top}%`; button.style.width = `${area.width}%`; button.style.height = `${area.height}%`;
+          const areaLeft = area.left * page.width / 100;
+          const areaTop = area.top * page.height / 100;
+          const areaWidth = area.width * page.width / 100;
+          const areaHeight = area.height * page.height / 100;
+          const visual = optionLabelFace(target, page.width, page.height);
+          face.style.left = `${((visual.left - areaLeft) / areaWidth) * 100}%`;
+          face.style.top = `${((visual.top - areaTop) / areaHeight) * 100}%`;
+          face.style.width = `${(visual.width / areaWidth) * 100}%`;
+          face.style.height = `${(visual.height / areaHeight) * 100}%`;
           button.addEventListener('click', (event) => {
             event.stopPropagation();
             options.onChoose(target.questionNumber, target.optionValue);
@@ -1288,7 +1224,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
         const segments: string[] = [];
         if (activeTargets.length > 0) segments.push(`${activeTargets.length} answer ${activeTargets.length === 1 ? 'choice' : 'choices'}`);
         if (pendingNumeric.length) segments.push(`${pendingNumeric.length} numeric ${pendingNumeric.length === 1 ? 'answer' : 'answers'}`);
-        if (pendingFree.length) segments.push(`${pendingFree.length} free ${pendingFree.length === 1 ? 'answer' : 'answers'}`);
+        if (pendingFree.length) segments.push(`${pendingFree.length} free ${pendingFree.length === 1 ? 'answer' : 'answers'} in sidebar`);
         const choiceLabel = segments.length ? segments.join(' · ') : 'All questions completed';
         meta.textContent = `${pageLabel} · ${choiceLabel}`;
       };
@@ -1316,9 +1252,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
       segments.push(label);
     }
     if (freePending.length) {
-      const unplaced = freePending.filter(question => !freeInputs.has(question));
-      const label = `${freePending.length} free ${freePending.length === 1 ? 'answer' : 'answers'}${unplaced.length ? ' in response desk' : ''}`;
-      segments.push(label);
+      segments.push(`${freePending.length} free ${freePending.length === 1 ? 'answer' : 'answers'} in sidebar`);
     }
     const choiceLabel = segments.length ? segments.join(' · ') : 'All questions completed';
     meta.textContent = `${pageLabel} · ${choiceLabel}`;
@@ -1362,7 +1296,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
     setSelected(questionNumber: number, optionValue: string) {
       if (disposed) return;
       if (numericResponses.has(questionNumber)) { numericInputs.get(questionNumber)?.setValue(optionValue); return; }
-      if (freeResponses.has(questionNumber)) { freeInputs.get(questionNumber)?.setValue(optionValue); return; }
+      if (freeResponses.has(questionNumber)) return;
       if (currentAnswered.has(questionNumber)) return;
       for (const button of shadow.querySelectorAll<HTMLButtonElement>('.option-hit')) {
         const q = Number(button.dataset.question);
@@ -1407,12 +1341,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
     },
     markWrong(questionNumber: number, optionValue: string) {
       if (numericResponses.has(questionNumber)) { numericInputs.get(questionNumber)?.input.setAttribute('aria-invalid', 'true'); return; }
-      if (freeResponses.has(questionNumber)) {
-        const card = freeInputs.get(questionNumber)?.element;
-        card?.setAttribute('data-invalid', 'true');
-        freeInputs.get(questionNumber)?.input.setAttribute('aria-invalid', 'true');
-        return;
-      }
+      if (freeResponses.has(questionNumber)) return;
       if (currentAnswered.has(questionNumber) || keptCorrect.has(questionNumber)) return;
       const box = shadow.querySelector<HTMLElement>(
         `.option-hit[data-question="${questionNumber}"][data-option="${optionValue}"]`
@@ -1433,17 +1362,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
       if (verdict === 'wrong') flashScreen(screenLayerHost());
     },
     celebrate(questionNumber: number, optionValue: string, party: boolean) {
-      const free = freeInputs.get(questionNumber);
-      if (free && freeResponses.has(questionNumber)) {
-        if (free.element.hidden && !party) return;
-        keptCorrect.add(questionNumber);
-        free.element.hidden = false;
-        free.element.dataset.correct = 'true';
-        free.element.removeAttribute('data-invalid');
-        free.setValue(optionValue);
-        free.input.readOnly = true;
-        free.submit.disabled = true;
-        free.input.setAttribute('aria-label', `Question ${questionNumber} is correct`);
+      if (freeResponses.has(questionNumber)) {
         if (party) celebrateScreen(screenLayerHost());
         const confirm = submitButtons.get(questionNumber);
         confirm?.remove();
@@ -1486,14 +1405,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
     setAnsweredQuestions(answered: ReadonlySet<number>) {
       if (disposed) return;
       currentAnswered = new Set(answered);
-      // An initially completed FRQ has no card. If Quest reopens its response
-      // row, recreate the control rather than leaving it missing indefinitely.
-      if ([...freeResponses.keys()].some(question => !currentAnswered.has(question) && !freeInputs.has(question))) paintChoices();
       for (const [question, input] of numericInputs) input.element.hidden = currentAnswered.has(question);
-      for (const [question, input] of freeInputs) {
-        input.element.hidden = currentAnswered.has(question) && !keptCorrect.has(question);
-        if (keptCorrect.has(question)) { input.input.readOnly = true; input.submit.disabled = true; }
-      }
       if (isBetterQuestDebug(element.ownerDocument)) {
         const list = [...currentAnswered].sort((a, b) => a - b);
         console.info(`[BetterQuest debug] PDF treats these questions as completed (boxes hidden): ${list.length ? list.join(', ') : '(none)'}`);
@@ -1542,23 +1454,12 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
       if (response) numericResponses.set(questionNumber, { ...response, value });
       numericInputs.get(questionNumber)?.setValue(value);
     },
-    setFreeValue(questionNumber: number, value: string) {
-      if (disposed) return;
-      const response = freeResponses.get(questionNumber);
-      if (response) freeResponses.set(questionNumber, { ...response, value });
-      freeInputs.get(questionNumber)?.setValue(value);
-    },
     setFreeResponses(next: ReadonlyMap<number, FreeResponse>) {
       if (disposed) return;
       let changed = freeResponses.size !== next.size;
-      for (const [question, response] of next) {
+      for (const question of next.keys()) {
         if (!freeResponses.has(question) || optionMaximums.get(question) !== -1) changed = true;
         optionMaximums.set(question, -1);
-        freeInputs.get(question)?.update(response);
-        if (keptCorrect.has(question)) {
-          const free = freeInputs.get(question);
-          if (free) { free.input.readOnly = true; free.submit.disabled = true; }
-        }
       }
       freeResponses = new Map(next);
       if (changed && pdfRuns.length) paintChoices();
@@ -1652,7 +1553,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
       paintChoices = () => {};
       optionMaximums.clear(); currentAnswered.clear(); keptCorrect.clear();
       numericInputs.clear(); numericResponses.clear();
-      freeInputs.clear(); freeResponses.clear();
+      freeResponses.clear();
       for (const page of pageElements.values()) {
         const canvas = page.root.querySelector('canvas');
         if (canvas) { canvas.width = 0; canvas.height = 0; }

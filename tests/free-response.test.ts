@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { readAssessmentResponses } from '../src/adapters/quest/assessment';
-import { freeResponsePlacement } from '../src/features/assessment/numeric-placement';
 import { NUMERIC_RESPONSE_STYLES, createFreeResponse } from '../src/features/assessment/numeric-response';
 import { createInteractivePdfViewer } from '../src/features/assessment/pdf-viewer';
 import { createPdfAssessmentWorkspace } from '../src/features/assessment/workspace';
@@ -61,51 +60,28 @@ test('a text input with numeric hints still parses as numeric', () => {
   } finally { dom.window.close(); }
 });
 
-test('free-response placement needs a taller gap and otherwise stays in the desk', () => {
-  const pages = new Map([[1, { width: 600, height: 800 }]]);
-  const roomy = [run('001', 80), run('Explain the process in your own words', 140), run('002', 500)];
-  const area = freeResponsePlacement(roomy, 1, pages);
-  assert.ok(area, 'a real gap fits the taller free card');
-  assert.ok(area.height * 800 >= 56, 'card is multi-line, not a one-line numeric strip');
-  const tight = [run('001', 80), run('Prompt', 340), run('002', 370)];
-  assert.equal(freeResponsePlacement(tight, 1, pages), null, 'tight gaps must not cover question text');
-});
-
-test('interactive PDF renders a styled free-response card and submits once', async () => {
+test('interactive PDF keeps top-of-page free responses sidebar-only', async () => {
   const dom = new JSDOM('<div></div>', { url: 'https://quest.cns.utexas.edu/student/instances/show' });
-  let answer = '', submits = 0;
   const viewer = createInteractivePdfViewer(dom.window.document.querySelector('div')!, {
     url: '/student/images/problem_pdf?instance=courseuserassignment_1',
     optionMaximums: new Map([[1, -1], [2, 2]]),
     freeResponses: new Map([[1, { value: '', placeholder: 'Type your answer', title: 'Free response', maxLength: 1000, disabled: false }]]),
     onChoose() {},
-    onFreeInput(_q, value) { answer = value; return true; },
-    onFreeSubmit(_q, value) { answer = value; submits++; return true; },
     openDocument: async () => ({
       pageCount: 1, destroy() {},
-      async renderPage() { return { width: 600, height: 800, runs: [run('001', 80), run('Explain the process', 140), run('002', 500), run('1.', 540), run('2.', 600)] }; },
+      async renderPage() { return { width: 600, height: 800, runs: [run('001', 18), run('Explain the process', 70), run('002', 500), run('1.', 540), run('2.', 600)] }; },
     }),
   });
   try {
     assert.equal(await viewer.ready, true);
     const shadow = viewer.element.shadowRoot!;
-    const card = shadow.querySelector<HTMLElement>('.pdf-free-response[data-question="1"]');
-    assert.ok(card, 'free question gets its own card on the PDF');
-    assert.ok(card.querySelector('.pdf-free-head .pdf-free-badge'), 'card header names the question');
-    assert.ok(card.querySelector('textarea'), 'card has an editable answer area');
-    assert.ok(card.querySelector('.pdf-free-foot button'), 'card has a submit action');
+    assert.equal(shadow.querySelector('.pdf-free-response'), null, 'prose editors stay out of the PDF geometry layer');
+    assert.ok(shadow.querySelector('.question-anchor[data-question="1"]'), 'PDF navigation still knows where the free question starts');
     assert.equal(shadow.querySelector('.option-hit[data-question="1"]'), null, 'no choice boxes are invented for prose');
     assert.ok(shadow.querySelector('.option-hit[data-question="2"]'), 'choice question still gets boxes');
-    const area = card.querySelector('textarea')!;
-    area.value = 'Photosynthesis converts light';
-    area.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-    assert.equal(answer, 'Photosynthesis converts light');
-    assert.equal(submits, 0);
-    card.querySelector('button')!.click();
-    assert.equal(submits, 1);
-    assert.match(shadow.querySelector('.meta')!.textContent!, /free answer/);
+    assert.match(shadow.querySelector('.meta')!.textContent!, /1 free answer in sidebar/);
     viewer.setAnsweredQuestions(new Set([1]));
-    assert.equal(card.hidden, true, 'answered prose hides on the PDF like other questions');
+    assert.equal(shadow.querySelector('.pdf-free-response'), null, 'completion never remounts prose controls on the PDF');
   } finally { viewer.dispose(); dom.window.close(); }
 });
 
@@ -170,16 +146,13 @@ test('free-response stays enabled and goes green when fullscreen hides its wrapp
   } finally { workspace.dispose(); dom.window.close(); }
 });
 
-test('tightly-packed PDF still gets an in-flow free-response card below the page', async () => {
+test('tightly-packed PDF never reshapes pages for a free-response card', async () => {
   const dom = new JSDOM('<div></div>', { url: 'https://quest.cns.utexas.edu/student/instances/show' });
-  let answer = '', submits = 0;
   const viewer = createInteractivePdfViewer(dom.window.document.querySelector('div')!, {
     url: '/student/images/problem_pdf?instance=courseuserassignment_1',
     optionMaximums: new Map([[1, -1]]),
     freeResponses: new Map([[1, { value: '', placeholder: 'Type your answer', title: 'Free response', maxLength: -1, disabled: false }]]),
     onChoose() {},
-    onFreeInput(_q, value) { answer = value; return true; },
-    onFreeSubmit(_q, value) { answer = value; submits++; return true; },
     openDocument: async () => ({
       pageCount: 1, destroy() {},
       // No blank gap anywhere: prompt runs straight into the next header.
@@ -189,21 +162,11 @@ test('tightly-packed PDF still gets an in-flow free-response card below the page
   try {
     assert.equal(await viewer.ready, true);
     const shadow = viewer.element.shadowRoot!;
-    const card = shadow.querySelector<HTMLElement>('.pdf-free-response[data-question="1"]');
-    assert.ok(card, 'FRQ always gets a spot on the PDF, even with no overlay gap');
-    assert.ok(card.classList.contains('pdf-free-flow'), 'fallback card flows below the page instead of covering text');
+    assert.equal(shadow.querySelector('.pdf-free-response'), null, 'packed PDFs do not grow in-flow prose editors');
     const page = shadow.querySelector<HTMLElement>('[aria-label="PDF page 1"]')!;
-    assert.equal(card.parentElement, page, 'flow card is appended to its question page');
-    assert.ok(card.querySelector('.pdf-free-head .pdf-free-badge'), 'flow card keeps the Q badge header');
-    const area = card.querySelector('textarea')!;
-    area.value = 'My detailed explanation';
-    area.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-    assert.equal(answer, 'My detailed explanation');
-    assert.equal(submits, 0);
-    card.querySelector('button')!.click();
-    assert.equal(submits, 1);
+    assert.equal(page.style.aspectRatio, '600 / 800', 'page geometry stays exactly with the rendered PDF');
+    assert.match(shadow.querySelector('.meta')!.textContent!, /1 free answer in sidebar/);
     viewer.setAnsweredQuestions(new Set([1]));
-    assert.equal(card.hidden, true, 'answered flow card hides');
     assert.match(shadow.querySelector('.meta')!.textContent!, /All questions completed/);
   } finally { viewer.dispose(); dom.window.close(); }
 });

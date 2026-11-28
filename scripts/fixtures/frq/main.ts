@@ -3,7 +3,6 @@ import { emptyState } from '../../../src/shared/models';
 
 const params = new URLSearchParams(location.search);
 const layout = params.get('layout') || 'roomy';
-const before = location.port === '4180';
 let state = emptyState();
 state.preferences = { theme: 'dark', features: { animations: false, celebrations: false, whimsy: false } };
 const listeners = new Set<(message: unknown) => void>();
@@ -51,16 +50,13 @@ table.addEventListener('click', event => {
   document.querySelector('#incorrect')!.textContent = 'Next submit: incorrect';
 });
 document.querySelector('iframe')!.src = `/student/images/problem_pdf?instance=courseuserassignment_900023&layout=${layout}`;
-for (const id of ['layout', 'version']) {
-  const select = document.querySelector<HTMLSelectElement>(`#${id}`)!;
-  select.value = id === 'layout' ? layout : before ? 'before' : 'fixed';
-  select.onchange = () => {
-    const url = new URL(location.href);
-    if (id === 'version') url.port = select.value === 'before' ? '4180' : '4179';
-    else url.searchParams.set(id, select.value);
-    location.href = url.href;
-  };
-}
+const layoutSelect = document.querySelector<HTMLSelectElement>('#layout')!;
+layoutSelect.value = layout;
+layoutSelect.onchange = () => {
+  const url = new URL(location.href);
+  url.searchParams.set('layout', layoutSelect.value);
+  location.href = url.href;
+};
 document.querySelector<HTMLButtonElement>('#incorrect')!.onclick = () => { incorrect = true; document.querySelector('#incorrect')!.textContent = 'Next submit will be incorrect'; };
 document.querySelector<HTMLButtonElement>('#rerender')!.onclick = () => { table.tBodies[0].replaceWith(table.tBodies[0].cloneNode(true)); };
 document.querySelector<HTMLButtonElement>('#reload-completed')!.onclick = () => { const url = new URL(location.href); url.searchParams.set('completed', '1'); location.href = url.href; };
@@ -74,10 +70,11 @@ await import('../../../src/content/index');
 const report = document.querySelector<HTMLElement>('#fixture-report')!;
 setInterval(() => {
   const shadow = document.querySelector('[data-betterquest="interactive-pdf"]')?.shadowRoot;
-  const card = shadow?.querySelector<HTMLElement>('.pdf-free-response[data-question="23"]');
+  const rail = document.querySelector('[data-betterquest="assessment-rail"]')?.shadowRoot;
+  const editor = rail?.querySelector<HTMLTextAreaElement>('.free-response[data-question="23"] textarea');
   const native = table.querySelector<HTMLTextAreaElement>('textarea');
-  const box = card?.getBoundingClientRect();
   const mcq = shadow?.querySelectorAll('.option-hit').length || 0;
-  const summary = `Q23: ${card ? card.classList.contains('pdf-free-flow') ? 'below page' : 'PDF overlay' : 'not mounted'} | height: ${box?.height.toFixed(1) || '—'}px | min-height: ${card?.style.minHeight || 'none'} | MCQ choices: ${mcq} | native submits: ${submissions} | native Q23: ${native?.value || '(empty)'} | ${native?.disabled ? 'completed' : 'editable'}`;
+  const pdfEditors = shadow?.querySelectorAll('.pdf-free-response').length || 0;
+  const summary = `Q23: ${editor ? 'sidebar editor' : 'sidebar editor not mounted'} | PDF prose editors: ${pdfEditors} | MCQ choices: ${mcq} | native submits: ${submissions} | native Q23: ${native?.value || '(empty)'} | ${native?.disabled ? 'completed' : 'editable'}`;
   if (report.textContent !== summary) report.textContent = summary;
 }, 500);

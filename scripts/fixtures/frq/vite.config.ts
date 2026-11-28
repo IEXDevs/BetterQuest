@@ -3,14 +3,13 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { dirname, resolve, sep } from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { assignmentPdf } from './pdf.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const pdfRoot = dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'));
-export default defineConfig(({ mode }) => ({
+export default defineConfig(() => ({
   root,
-  server: { host: '127.0.0.1', port: mode === 'before' ? 4180 : 4179, strictPort: true },
+  server: { host: '127.0.0.1', port: 4179, strictPort: true },
   plugins: [{
     name: 'local-quest-fixture',
     enforce: 'pre',
@@ -18,11 +17,7 @@ export default defineConfig(({ mode }) => ({
     // server substitutes localhost so the REAL content entry can initialize.
     transform(source, id) {
       if (id.replaceAll('\\', '/').endsWith('/src/shared/messages.ts')) {
-        return source.replace("'https://quest.cns.utexas.edu'", `'http://127.0.0.1:${mode === 'before' ? 4180 : 4179}'`);
-      }
-      if (mode === 'before' && id.replaceAll('\\', '/').endsWith('/src/features/assessment/pdf-viewer.ts')) {
-        // Pinned source from before this fix, NOT a mock or a duplicate UI.
-        return execFileSync('git', ['show', '34f22fc:src/features/assessment/pdf-viewer.ts'], { cwd: root, encoding: 'utf8' });
+        return source.replace("'https://quest.cns.utexas.edu'", `'http://127.0.0.1:4179'`);
       }
     },
     configureServer(server) {

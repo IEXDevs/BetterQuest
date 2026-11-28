@@ -18,7 +18,7 @@ test('interactive PDF viewer turns mapped answer rows into wide explicit-choice 
       pageCount: 1,
       renderPage: async () => ({
         width: 600, height: 800,
-        runs: [textRun('001', 50), textRun('1.', 130), textRun('2.', 190), textRun('3.', 250), textRun('12.', 280), textRun('002', 340)],
+        runs: [textRun('001', 50), textRun('1.', 130), textRun('2.', 190), { text: 'x^2 + y^2', page: 1, left: 75, top: 190, width: 90, height: 12 }, textRun('3.', 250), textRun('12.', 280), textRun('002', 340)],
       }),
       destroy: () => { destroyed = true; },
     }),
@@ -28,7 +28,15 @@ test('interactive PDF viewer turns mapped answer rows into wide explicit-choice 
     const buttons = [...viewer.element.shadowRoot!.querySelectorAll<HTMLButtonElement>('.option-hit')];
     assert.equal(buttons.length, 3);
     assert.equal(buttons[1].getAttribute('aria-label'), 'Select option 2 for question 1');
-    assert.ok(Number.parseFloat(buttons[1].style.width) >= 15, 'the equation row, not only its number, should be clickable');
+    assert.ok(Number.parseFloat(buttons[1].style.width) >= 15, 'the equation row, not only its number, should remain clickable');
+    const face = buttons[1].querySelector<HTMLElement>('.option-hit-face');
+    assert.ok(face, 'the visible answer marker is separate from the row-sized hit area');
+    const hitWidth = Number.parseFloat(buttons[1].style.width);
+    const faceWidth = hitWidth * Number.parseFloat(face!.style.width) / 100;
+    const faceLeft = Number.parseFloat(buttons[1].style.left) + hitWidth * Number.parseFloat(face!.style.left) / 100;
+    const faceRightPdfUnits = (faceLeft + faceWidth) * 6;
+    assert.ok(faceWidth < 5, `visible marker should hug only the answer number, got ${faceWidth}% of page width`);
+    assert.ok(faceRightPdfUnits <= 75, `visible marker must stop before equation content at x=75, got ${faceRightPdfUnits}`);
     buttons[1].click();
     assert.deepEqual(selected, [[1, 2]]);
     viewer.setSelected(1, '2');
@@ -342,7 +350,7 @@ test('a fresh verdict reveals a suppressed answer box and still celebrates', asy
     assert.ok(target.classList.contains('is-correct'), 'And is highlighted green');
     assert.equal(dom.window.document.body.querySelector('.bq-celebration'), null, 'Whimsy remains off by default');
     const css = [...viewer.element.shadowRoot!.querySelectorAll('style')].map(s => s.textContent).join('\n');
-    assert.match(css, /\.option-hit\.is-correct::after\{[^}]*left:calc\(100% \+ 6px\)/, 'Checkmark sits to the right of the box, clear of the text');
+    assert.match(css, /\.option-hit\.is-correct \.option-hit-face::after\{[^}]*left:calc\(100% \+ 3px\)/, 'Checkmark sits beside the compact marker');
   } finally {
     viewer.dispose();
     dom.window.close();
@@ -1158,7 +1166,7 @@ test('interactive PDF viewer strips adjacent formula text from option numbers so
   }
 });
 
-test('interactive PDF viewer mounts circular badges positioned directly on option numbers with no badge options panel', async () => {
+test('interactive PDF viewer mounts compact circular badges directly on option numbers with no badge options panel', async () => {
   const module = await import('../src/features/assessment/pdf-viewer');
   const dom = new JSDOM('<body><div id="mount"></div></body>', { url: 'https://quest.cns.utexas.edu/student/instances/show' });
   const viewer = module.createInteractivePdfViewer(dom.window.document.querySelector<HTMLElement>('#mount')!, {
@@ -1181,10 +1189,10 @@ test('interactive PDF viewer mounts circular badges positioned directly on optio
     assert.equal(shadow.querySelector('.badge-popover'), null, 'Badge options popover panel must be removed');
 
     const css = shadow.querySelector('style')!.textContent!;
-    assert.match(css, /width:calc\(40px \* var\(--bq-pdf-zoom, 1\)\)!important/);
-    assert.match(css, /height:calc\(40px \* var\(--bq-pdf-zoom, 1\)\)!important/);
-    assert.match(css, /border-radius:calc\(18px \* var\(--bq-pdf-zoom, 1\)\)!important/);
-    assert.match(css, /transform:translate\(calc\(5px \* var\(--bq-pdf-zoom, 1\)\),calc\(3px \* var\(--bq-pdf-zoom, 1\)\)\)/);
+    assert.match(css, /\.option-hit\{[^}]*background:transparent/, 'row-sized hit areas stay invisible instead of covering answer content');
+    assert.match(css, /\.option-hit-face\{[^}]*border-radius:999px/, 'visible marker remains a compact rounded badge');
+    assert.match(css, /\.option-hit-digit\{font-size:72cqh/, 'badge digits scale with their PDF-sized marker');
+    assert.doesNotMatch(css, /width:calc\(40px \* var\(--bq-pdf-zoom, 1\)\)!important/, 'badges no longer use a fixed oversized box');
   } finally {
     viewer.dispose();
     dom.window.close();
