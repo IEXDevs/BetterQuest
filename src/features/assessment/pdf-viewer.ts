@@ -127,8 +127,8 @@ function optionLabelFace(target: PdfOptionTarget, pageWidth: number, pageHeight:
   const marker = clean(target.text).match(/^([1-9]|[a-iA-I])(?:\.|\))?/);
   const glyphWidth = fontHeight * (marker?.[1] && /[a-i]/i.test(marker[1]) ? 0.68 : 0.56);
   const markerWidth = Math.min(target.width, glyphWidth);
-  const width = glyphWidth + fontHeight * 0.22;
-  const height = fontHeight * 0.92;
+  const width = (glyphWidth + fontHeight * 0.22) * 1.7602475;
+  const height = fontHeight * 0.92 * 1.7602475;
   const centerX = target.left + markerWidth / 2;
   const centerY = target.top + target.height / 2;
   return {
@@ -374,7 +374,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
       pointer-events:none;
       transition:background .15s ease,border-color .15s ease,box-shadow .15s ease,color .15s ease;
     }
-    .option-hit-digit{font-size:72cqh;line-height:1}
+    .option-hit-digit{font-size:72cqh;line-height:1;transform:translate(.04em,-.05em)}
     .option-hit:focus-visible{outline:none}
     .option-hit:focus-visible .option-hit-face{outline:2px solid #2563eb;outline-offset:2px}
     :host([data-dark-pages="true"]) .option-hit-face{

@@ -53,7 +53,7 @@ try {
   assert.equal(await evaluate(`${shadow}.querySelectorAll('.option-hit').length`), 66, '22 three-choice MCQs remain interactive');
   const badgeGeometry = await evaluate(`(() => { const hit=${shadow}.querySelector('.option-hit[data-question="1"]'); const face=hit.querySelector('.option-hit-face'); const hitBox=hit.getBoundingClientRect(); const faceBox=face.getBoundingClientRect(); return { hitWidth:hitBox.width, faceWidth:faceBox.width, faceHeight:faceBox.height }; })()`);
   assert.ok(badgeGeometry.hitWidth > 100, `answer row stays easy to activate, hit width ${badgeGeometry.hitWidth}`);
-  assert.ok(badgeGeometry.faceWidth <= 30 && badgeGeometry.faceHeight <= 32, `visible badge hugs the number, got ${badgeGeometry.faceWidth}x${badgeGeometry.faceHeight}`);
+  assert.ok(badgeGeometry.faceWidth <= 48 && badgeGeometry.faceHeight <= 57, `visible badge hugs the number, got ${badgeGeometry.faceWidth}x${badgeGeometry.faceHeight}`);
   assert.equal(await evaluate(`${editorArea}?.tagName`), 'TEXTAREA');
   mkdirSync('output/frq-debug-evidence', { recursive: true });
   const shot = await send('Page.captureScreenshot', { format: 'png' });
