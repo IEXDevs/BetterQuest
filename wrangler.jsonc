@@ -3,6 +3,9 @@
   "name": "betterquest",
   "compatibility_date": "2026-10-09",
   "main": "worker/index.ts",
+  "vars": {
+    "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAFFrbN2QT6tXZ0_h"
+  },
   "assets": {
     "directory": "site",
     "binding": "ASSETS",
