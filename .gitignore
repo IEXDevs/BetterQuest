@@ -4,6 +4,7 @@ dist/
 output/
 .npm-cache/
 *.log
+.dev.vars
 
 # Vite marketing site build output (source lives in web/)
 site/assets/
@@ -12,6 +13,7 @@ site/privacy/
 site/privacy.html
 site/theme-boot.js
 site/theme.js
+site/turnstile-gate.js
 site/_headers
 site/brand/
 site/*.svg

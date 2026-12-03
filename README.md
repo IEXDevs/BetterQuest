@@ -9,9 +9,18 @@ Public product and privacy pages live in `site/` and deploy independently as a C
 - `npm run build` - build both the Chrome extension (`dist/`) and website (`site/`)
 - `npm run build:extn` - typecheck and compile the Chrome extension to `dist/`
 - `npm run build:site` - build the website and run Cloudflare Wrangler dry-run check
-- `npm test` - run the automated test suite (93 tests via Node test runner)
+- `npm test` - run the automated test suite via Node test runner
 - `npm run typecheck` - run TypeScript type checking without emitting files
 - `npm run site:deploy` - deploy the website to Cloudflare
+
+## Cloudflare Turnstile human check
+
+The public website Worker can add a lightweight first-visit human check before the product and privacy pages. It uses two environment variables:
+
+- `NEXT_PUBLIC_TURNSTILE_SITE_KEY` — public Turnstile site key used by the browser widget.
+- `TURNSTILE_SECRET_KEY` — secret key used only by the Worker for Siteverify validation and cookie signing.
+
+Never commit real key values. For local development, copy `.dev.vars.example` to `.dev.vars` and fill in either real development keys or Cloudflare's published dummy test keys. If either variable is absent, the Worker logs a note and serves the site normally without the check so local rendering is never blocked. In Cloudflare, configure the site key as a Worker variable and the secret key as a Worker secret for the `betterquest` Worker.
 
 Manifest V3 Chrome extension: a global assignment overview enhances `/student/courses`, department-aware artwork replaces generic course thumbnails, Upcoming Assignments remains in the empty course-info column after Meets, and response-table questions have local bookmark icons. BetterQuest's compact top-right menu contains the original Quest account links, feature switches, persistent dark mode, and Saved Questions. Verified assessment pages gain a full-height PDF response workspace or polished slide choices; study capture remains disabled.
 

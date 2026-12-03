@@ -15,11 +15,13 @@ test('BetterQuest publishes a navigable product landing page', async () => {
   assert.match(page, /Google Calendar/i);
   assert.match(page, /InstallExtensionButton/);
   assert.match(page, /href="\/privacy"/);
+  assert.match(html, /<noscript>[\s\S]*All your Quest work\. One View\.[\s\S]*Google Calendar[\s\S]*<\/noscript>/);
 });
 
 test('BetterQuest privacy page matches the extension data boundary', async () => {
   const page = await read('web/src/pages/PrivacyPage.tsx');
   const content = await read('web/src/content/privacy.ts');
+  const html = await read('web/privacy/index.html');
   const text = `${page}\n${content}`.replace(/\s+/g, ' ');
 
   assert.match(text, /October 9, 2026/);
@@ -43,6 +45,7 @@ test('BetterQuest privacy page matches the extension data boundary', async () =>
   assert.match(text, /public.*internal.*dashboard/is);
   assert.match(page, /https:\/\/iexdevs\.com\/contact/);
   assert.match(page, /policy-switcher/);
+  assert.match(html, /<noscript>[\s\S]*BetterQuest Privacy Policy[\s\S]*does not sell[\s\S]*<\/noscript>/);
 });
 
 test('BetterQuest Cloudflare configuration isolates the website from extension dist', async () => {
@@ -50,7 +53,10 @@ test('BetterQuest Cloudflare configuration isolates the website from extension d
   const packageJson = JSON.parse(await read('package.json'));
 
   assert.match(config, /"name"\s*:\s*"betterquest"/);
+  assert.match(config, /"main"\s*:\s*"worker\/index\.ts"/);
   assert.match(config, /"directory"\s*:\s*"site"/);
+  assert.match(config, /"run_worker_first"\s*:\s*true/);
+  assert.match(config, /TURNSTILE_VERIFY_RATE_LIMITER/);
   assert.match(config, /betterquest\.iexdevs\.com/);
   assert.match(packageJson.scripts['site:deploy'], /wrangler deploy/);
   assert.match(packageJson.scripts['site:build'], /vite build/);

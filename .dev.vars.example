@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local `wrangler dev` testing.
+# Leave blank or omit the file to run in degraded local mode without the human check.
+NEXT_PUBLIC_TURNSTILE_SITE_KEY=
+TURNSTILE_SECRET_KEY=
