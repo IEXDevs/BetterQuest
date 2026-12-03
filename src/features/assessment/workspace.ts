@@ -789,6 +789,9 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
         if (cachedAssignment && (cachedAssignment.completion === 'completed' || state.completionOverrides?.[cachedAssignment.id] === true)) {
           autoCompletionDispatched = true;
         }
+        // The first response render may precede this asynchronous identity read.
+        // Reconcile again so a finished assignment updates its real cache record.
+        if (!disposed) render();
       }
     } catch {
       /* ignore read errors */
@@ -1765,13 +1768,10 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     const totalQuestions = Math.max(bindings.length, knownByNumber.size);
     const answeredCount = knownAnswered.size;
     const allQuestionsDone = totalQuestions > 0 && (answeredCount >= totalQuestions || (bindings.length > 0 && bindings.every(b => b.answered)));
-    if (allQuestionsDone && !autoCompletionDispatched) {
+    if (allQuestionsDone && !autoCompletionDispatched && cachedAssignment) {
       autoCompletionDispatched = true;
-      const tableSourceId = elements.table.id.match(/^instance-table-(courseuserassignment_\d+)$/)?.[1] || 'current';
-      const { assignment } = getCourseAndAssignment(tableSourceId);
-      if (assignment?.id) {
-        void run({ kind: 'assignment:completion:set', assignmentId: assignment.id, completed: true });
-      }
+      void run({ kind: 'assignment:completion:set', assignmentId: cachedAssignment.id, completed: true })
+        .catch(() => { autoCompletionDispatched = false; });
     }
     if (pendingSubmit) {
       const target = bindings.find(item => Number(item.number) === pendingSubmit!.questionNumber);
