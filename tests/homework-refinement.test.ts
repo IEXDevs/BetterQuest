@@ -267,6 +267,42 @@ test('answer pane question numbers are clickable and register', () => {
   } finally { workspace.dispose(); dom.window.close(); }
 });
 
+test('workspace starts tall and keeps the same height regardless of initial page position', () => {
+  const dom = homework();
+  const doc = dom.window.document;
+  const root = doc.querySelector<HTMLElement>('#target')!;
+  const frame = doc.querySelector<HTMLElement>('#pdf-frame')!;
+  Object.defineProperty(dom.window, 'innerHeight', { value: 800, configurable: true });
+  const navbar = doc.createElement('nav'); navbar.className = 'qh-navbar'; doc.body.prepend(navbar);
+  navbar.getBoundingClientRect = () => ({ top: 0, left: 0, right: 600, bottom: 48, width: 600, height: 48, x: 0, y: 0, toJSON() {} });
+  let top = 400;
+  frame.getBoundingClientRect = () => ({ top, left: 0, right: 600, bottom: top + 300, width: 600, height: 300, x: 0, y: top, toJSON() {} });
+  const pending = new Map<number, FrameRequestCallback>();
+  let id = 0;
+  dom.window.requestAnimationFrame = callback => { pending.set(++id, callback); return id; };
+  dom.window.cancelAnimationFrame = handle => { pending.delete(handle); };
+  const flush = () => { const callbacks = [...pending.values()]; pending.clear(); callbacks.forEach(callback => callback(0)); };
+  const { workspace } = mount(dom);
+  try {
+    assert.equal(root.style.getPropertyValue('--bq-pdf-workspace-height'), '740px', 'assessment header does not shrink the initial reader');
+    top = 120;
+    flush();
+    assert.equal(root.style.getPropertyValue('--bq-pdf-workspace-height'), '740px', 'late layout changes do not change the reader height');
+    top = 60;
+    dom.window.dispatchEvent(new dom.window.Event('scroll'));
+    flush();
+    assert.equal(root.style.getPropertyValue('--bq-pdf-workspace-height'), '740px', 'scrolling cannot change reader height');
+    Object.defineProperty(dom.window, 'innerHeight', { value: 600, configurable: true });
+    dom.window.dispatchEvent(new dom.window.Event('resize'));
+    assert.equal(root.style.getPropertyValue('--bq-pdf-workspace-height'), '540px', 'smaller laptop viewports still resize normally');
+    workspace.dispose();
+    top = 0;
+    dom.window.dispatchEvent(new dom.window.Event('scroll'));
+    flush();
+    assert.equal(root.style.getPropertyValue('--bq-pdf-workspace-height'), '', 'disposed workspace stops reacting');
+  } finally { workspace.dispose(); dom.window.close(); }
+});
+
 test('unified view shows answer panels, fullscreen, and a collapsible sidebar', () => {
   const dom = homework();
   const { workspace, rail } = mount(dom);

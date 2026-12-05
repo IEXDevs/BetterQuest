@@ -1397,6 +1397,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
         return;
       }
       syncPdfVisibility(pdfViewerReady !== false);
+      scheduleFitWorkspace();
       // Re-apply after the async paint: a finished homework must not keep
       // option boxes that were mapped before every response row was known, and
       // the map may have grown while the pages were still rendering.
@@ -1663,14 +1664,14 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
       syncResizeGrip();
       return;
     }
-    // Size the reading row itself, not the outer grid that also contains
-    // Quest's headers. Cap to the viewport so a ResizeObserver feedback loop
-    // cannot grow the page without bound.
-    const sizingRoot = root.querySelector<HTMLElement>('#pdf-frame') || root;
-    const viewportBottom = view.visualViewport
-      ? view.visualViewport.offsetTop + view.visualViewport.height : view.innerHeight;
-    const fromTop = Math.floor(viewportBottom - sizingRoot.getBoundingClientRect().top - 12);
-    const available = Math.max(WORKSPACE_MIN_HEIGHT, Math.min(fromTop, Math.floor(view.innerHeight - 48)));
+    // The reading row gets a stable viewport-sized workspace. Subtracting its
+    // current top baked the assessment header (and initial scroll position)
+    // into its height: loading while scrolled produced a different size.
+    // Only the persistent navbar consumes reader space; the page header and
+    // footer can sit outside the viewport. This also bounds observer feedback.
+    const viewportHeight = Math.min(view.innerHeight, view.visualViewport?.height ?? view.innerHeight);
+    const navbarHeight = document.querySelector<HTMLElement>('.qh-navbar')?.getBoundingClientRect().height || 0;
+    const available = Math.max(WORKSPACE_MIN_HEIGHT, Math.floor(viewportHeight - navbarHeight - 12));
     const height = `${available}px`;
     if (root.style.getPropertyValue('--bq-pdf-workspace-height') !== height) {
       root.style.setProperty('--bq-pdf-workspace-height', height);
@@ -1684,6 +1685,9 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     fitFrame = view.requestAnimationFrame(() => { fitFrame = undefined; fitWorkspace(); });
   };
   document.defaultView?.addEventListener('resize', fitWorkspace);
+  document.defaultView?.addEventListener('load', scheduleFitWorkspace);
+  document.defaultView?.addEventListener('pageshow', scheduleFitWorkspace);
+  void document.fonts?.ready.then(scheduleFitWorkspace);
   document.defaultView?.visualViewport?.addEventListener('resize', fitWorkspace);
   document.addEventListener('fullscreenchange', scheduleFitWorkspace);
   const WorkspaceResizeObserver = document.defaultView?.ResizeObserver;
@@ -1744,7 +1748,6 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     document.body.dataset.betterquestPdfMode = 'betterquest';
     if (host.parentElement !== root || host.previousElementSibling !== elements.pdfFrame) elements.pdfFrame.after(host);
     reconcileLeadingGaps(elements.pdfFrame);
-    fitWorkspace();
     elements.responseRoot.dataset.betterquestNativeResponses = 'true';
     hideNativeStatsElements(document, root);
     paintSummary(bindings, elements.tally);
@@ -1809,6 +1812,10 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     lastBindings = bindings;
     applyMarks(bindings);
     syncPdfVisibility(pdfViewerReady !== false);
+    // Measure after native responses, statistics, and PDF fallbacks have left
+    // layout, including reconciles whose answer signature has not changed.
+    fitWorkspace();
+    scheduleFitWorkspace();
     // Native presentation changes can trigger refreshes without changing answers.
     // Keep live buttons in place so hover, focus and pointer clicks are not interrupted.
     // Free-response values can be long prose — hash only a prefix so the
@@ -2056,6 +2063,8 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     clearPendingSubmit();
     removeResizeGrip();
     document.defaultView?.removeEventListener('resize', fitWorkspace);
+    document.defaultView?.removeEventListener('load', scheduleFitWorkspace);
+    document.defaultView?.removeEventListener('pageshow', scheduleFitWorkspace);
     document.defaultView?.visualViewport?.removeEventListener('resize', fitWorkspace);
     document.removeEventListener('fullscreenchange', scheduleFitWorkspace);
     workspaceResizeObserver?.disconnect();
