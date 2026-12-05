@@ -1,13 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { createHomepageOverview } from '../src/features/assignments/homepage';
+import { createHomepageOverview, homepageOverview } from '../src/features/assignments/homepage';
 import { emptyState, type Assignment, type LocalState } from '../src/shared/models';
 import { assignmentId, courseId } from '../src/shared/identity';
 import { localDateString } from '../src/features/streak/streak-service';
 
 const url = 'https://quest.cns.utexas.edu/student/courses';
 const courseUrl = 'https://quest.cns.utexas.edu/student/courses/show?course=3491354';
+
+test('an old successful course scan is stale rather than permanently up to date', () => {
+  const current = state();
+  const now = Date.parse('2026-12-03T18:00:00Z');
+  const page = current.cache.pages[0];
+  page.observedAt = '2026-11-29T18:00:00Z';
+  const old = homepageOverview(current.cache.courses, current.cache, {}, undefined, now);
+  assert.equal(old.summaries[0].scanned, true);
+  assert.equal(old.summaries[0].stale, true);
+  page.observedAt = new Date(now).toISOString();
+  assert.equal(homepageOverview(current.cache.courses, current.cache, {}, undefined, now).summaries[0].stale, false);
+  assert.equal(homepageOverview(current.cache.courses, current.cache, {}, undefined, now + 300_000).summaries[0].stale, true);
+});
+
+test('missing timestamps and explicit refresh requests invalidate course freshness', () => {
+  const current = state();
+  const now = Date.parse('2026-12-03T18:00:00Z');
+  current.cache.pages[0].observedAt = 'invalid';
+  assert.equal(homepageOverview(current.cache.courses, current.cache, {}, undefined, now).summaries[0].stale, true);
+  current.cache.pages[0].observedAt = new Date(now - 1000).toISOString();
+  current.cache.refreshRequestedAt = new Date(now).toISOString();
+  assert.equal(homepageOverview(current.cache.courses, current.cache, {}, undefined, now).summaries[0].stale, true);
+});
 
 function state(): LocalState {
   const course = { id: courseId('unique:3491354'), sourceId: 'unique:3491354', title: 'Calculus (3491354)', url: courseUrl };

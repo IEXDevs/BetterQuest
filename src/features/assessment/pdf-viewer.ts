@@ -374,7 +374,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
       pointer-events:none;
       transition:background .15s ease,border-color .15s ease,box-shadow .15s ease,color .15s ease;
     }
-    .option-hit-digit{font-size:72cqh;line-height:1;transform:translate(.04em,-.05em)}
+    .option-hit-digit{font-size:72cqh;line-height:1;font-variant-numeric:tabular-nums}
     .option-hit:focus-visible{outline:none}
     .option-hit:focus-visible .option-hit-face{outline:2px solid #2563eb;outline-offset:2px}
     :host([data-dark-pages="true"]) .option-hit-face{

@@ -22,7 +22,7 @@ export function startIntegration(document: Document, window: Window, options: { 
   let navShell: { navbar: HTMLElement; dispose: () => void } | undefined;
   let lastUrl = window.location.href;
   const bookmarkService = new BookmarkService(options.run || execute);
-  const features = startPageFeatures(document, window, options.run || execute, options.subscribe || subscribeLocal);
+  const features = startPageFeatures(document, window, options.run || execute, options.subscribe || subscribeLocal, syncSavedVisibility);
   void flushPendingStreakCredit(document, options.run || execute);
 
   // Remove orphaned hosts from a previous injection, without touching Quest nodes.
@@ -35,7 +35,19 @@ export function startIntegration(document: Document, window: Window, options: { 
     navShell?.dispose(); navShell = undefined;
   }
 
+  function syncSavedVisibility() {
+    const enabled = features.bookmarksEnabled();
+    if (navigation) {
+      navigation.savedButton.hidden = !enabled;
+      if (enabled) navigation.savedButton.style.removeProperty('display');
+      else navigation.savedButton.style.setProperty('display', 'none', 'important');
+      settings?.position();
+    }
+    if (!enabled) savedView?.close(false);
+  }
+
   const openSaved = () => {
+    if (!features.bookmarksEnabled()) return;
     const navbar = findSavedQuestionsNavbar(document);
     if (!navbar) return;
     settings?.close(false);
@@ -88,6 +100,7 @@ export function startIntegration(document: Document, window: Window, options: { 
     const navbar = findSavedQuestionsNavbar(document);
     navigation.button.disabled = !navbar;
     navigation.savedButton.disabled = !navbar;
+    syncSavedVisibility();
     navigation.button.title = 'BetterQuest settings';
     if (navigation.questButton) {
       navigation.questButton.disabled = !navbar;
