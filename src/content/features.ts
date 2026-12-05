@@ -29,7 +29,7 @@ import { createScrollTopGuard } from '../features/navigation/scroll-top';
 import { execute, subscribeLocal, type Execute } from '../shared/client';
 
 /** Composition point: null adapters create no controls, observers, RPCs, or CSS. */
-export function startPageFeatures(document: Document, window: Window, run: Execute = execute, subscribe: Subscribe = subscribeLocal) {
+export function startPageFeatures(document: Document, window: Window, run: Execute = execute, subscribe: Subscribe = subscribeLocal, onPreferencesChanged?: () => void) {
   const definitions: FeatureDefinition[] = [];
   let assignmentSection: ReturnType<typeof createAssignmentSection> | undefined;
   let homepage: ReturnType<typeof createHomepageOverview> | undefined;
@@ -249,6 +249,7 @@ export function startPageFeatures(document: Document, window: Window, run: Execu
       else document.documentElement.removeAttribute('data-betterquest-whimsy');
       runtime.reconcile();
       runtime.refresh(['course-artwork', 'course-details-facelift', 'bookmarks', 'pdf-assessment-workspace']);
+      onPreferencesChanged?.();
     } catch { /* Do not mount storage-backed features with unknown preferences. */ }
   }
   const reconcile = () => {
@@ -262,6 +263,7 @@ export function startPageFeatures(document: Document, window: Window, run: Execu
   window.addEventListener('betterquest:preferences-changed', preferencesChanged);
   window.addEventListener('focus', preferencesChanged);
   return { reconcile, refreshAssignments,
+    bookmarksEnabled: () => ready && Boolean(enabled.bookmarks),
     focusAssignments: () => assignmentSection?.focus() || homepage?.focus() || false,
     hasAssignmentSection: () => Boolean(assignmentSection?.isConnected() || homepage),
     darkAvailable: theme.available,

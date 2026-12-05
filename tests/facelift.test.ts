@@ -4,6 +4,37 @@ import { JSDOM } from 'jsdom';
 import { startPageFeatures } from '../src/content/features';
 import { createPdfAssessmentWorkspace, isSlideSubmitRevealed } from '../src/features/assessment/workspace';
 import { createSettingsMenu } from '../src/features/settings/menu';
+
+test('settings menu stays within the viewport when hiding a toolbar icon moves its anchor', () => {
+  const dom = new JSDOM('<nav><div id="host"><button>BetterQuest</button></div></nav>', { url: 'https://quest.cns.utexas.edu/student/courses', pretendToBeVisual: true });
+  const host = dom.window.document.querySelector<HTMLElement>('#host')!;
+  const trigger = host.querySelector('button')!;
+  Object.defineProperty(dom.window, 'innerWidth', { configurable: true, value: 600 });
+  Object.defineProperty(dom.window.document.documentElement, 'clientWidth', { configurable: true, value: 585 });
+  let left = 200;
+  host.getBoundingClientRect = () => new dom.window.DOMRect(left, 0, 600 - left, 42);
+  const f = store();
+  const menu = createSettingsMenu(host, trigger, f.run, f.subscribe);
+  const menuHost = host.querySelector('span')!;
+  menuHost.getBoundingClientRect = () => new dom.window.DOMRect(left + 12, 42, 600 - left - 12, 0);
+  try {
+    menu.open();
+    const panel = host.querySelector('span')!.shadowRoot!.querySelector<HTMLElement>('.bq-menu')!;
+    const initialLeft = left + 12 + parseFloat(panel.style.left);
+    assert.equal(initialLeft + 330, 559, 'panel is inset left of the usable right edge');
+    left = 380; // Toolbar shrinks when the Saved Questions button disappears.
+    menu.position();
+    assert.equal(left + 12 + parseFloat(panel.style.left), initialLeft, 'hiding the icon must not move the panel');
+    left = 200;
+    menu.position();
+    assert.equal(left + 12 + parseFloat(panel.style.left), initialLeft, 'enabling bookmarks keeps exactly the same position');
+    Object.defineProperty(dom.window, 'innerWidth', { configurable: true, value: 300 });
+    Object.defineProperty(dom.window.document.documentElement, 'clientWidth', { configurable: true, value: 285 });
+    left = 180;
+    menu.position();
+    assert.equal(left + 12 + parseFloat(panel.style.left), 10, 'narrow viewports keep a visible left gutter');
+  } finally { menu.dispose(); dom.window.close(); }
+});
 import { LocalRepository } from '../src/storage/repository';
 import { createQuestTheme } from '../src/features/theme/quest';
 import { detectPageCategory, QUEST_DARK_STYLES } from '../src/adapters/quest/theme';
