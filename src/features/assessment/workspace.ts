@@ -530,7 +530,7 @@ function withSlideEnhancementDisabled<T>(presentation: HTMLElement, read: () => 
   finally { if (enhanced) presentation.dataset.betterquestSlide = 'enhanced'; }
 }
 
-export function createPdfAssessmentWorkspace(root: HTMLElement, options: { createPdfViewer?: PdfViewerFactory; run?: Execute | ((command: any) => Promise<any>) } = {}) {
+export function createPdfAssessmentWorkspace(root: HTMLElement, options: { createPdfViewer?: PdfViewerFactory; run?: Execute | ((command: any) => Promise<any>); bookmarksEnabled?: () => boolean } = {}) {
   const document = root.ownerDocument;
   const style = installStyles(document);
   const host = document.createElement('aside'); host.dataset.betterquest = 'assessment-rail';
@@ -761,6 +761,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
   };
   const bookmarkService = new BookmarkService(run);
   let bookmarkedIds = new Set<string>();
+  let bookmarksVisible = options.bookmarksEnabled?.() ?? true;
   let cachedCourse: Course | undefined;
   let cachedAssignment: Assignment | undefined;
   let autoCompletionDispatched = false;
@@ -1720,6 +1721,11 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
 
   function render() {
     if (disposed) return;
+    const showBookmarks = options.bookmarksEnabled?.() ?? true;
+    if (showBookmarks !== bookmarksVisible) {
+      bookmarksVisible = showBookmarks;
+      responseSignature = '';
+    }
     const elements = findPdfAssessment(document);
     if (!elements || elements.root !== root) {
       clearWorkspaceEnhancement();
@@ -1905,7 +1911,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
       bookmarkBtn.addEventListener('click', async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (bookmarkBtn.disabled) return;
+        if (bookmarkBtn.disabled || options.bookmarksEnabled?.() === false) return;
         bookmarkBtn.disabled = true;
         const currentlySaved = bookmarkBtn.getAttribute('aria-pressed') === 'true';
         try {
@@ -1972,7 +1978,8 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
         const earned = readEarned(elements.table, binding);
         const qn = cardQn;
         const possible = Number.isInteger(qn) ? questionPoints.get(qn) : undefined;
-        topActions.append(pill, bookmarkBtn);
+        topActions.append(pill);
+        if (bookmarksVisible) topActions.append(bookmarkBtn);
         cardTop.append(meta, topActions);
         const cardBottom = document.createElement('div'); cardBottom.className = 'question-bottom';
         cardBottom.append(submittedTag);
@@ -2004,7 +2011,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
           value => writeFreeNative(questionNumber, value),
           value => writeFreeNative(questionNumber, value, true) && submitNative(questionNumber));
         freeInputs.set(questionNumber, free);
-        topActions.append(bookmarkBtn); cardTop.append(meta, topActions);
+        if (bookmarksVisible) topActions.append(bookmarkBtn); cardTop.append(meta, topActions);
         card.append(cardTop, free.element); questions.append(card);
         continue;
       }
@@ -2015,7 +2022,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
           value => writeNumericNative(questionNumber, value),
           value => writeNumericNative(questionNumber, value, true) && submitNative(questionNumber));
         numericInputs.set(questionNumber, numeric);
-        topActions.append(bookmarkBtn); cardTop.append(meta, topActions);
+        if (bookmarksVisible) topActions.append(bookmarkBtn); cardTop.append(meta, topActions);
         card.append(cardTop, numeric.element); questions.append(card);
         continue;
       }
@@ -2032,7 +2039,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
       submit.addEventListener('click', () => {
         submitNative(Number(binding.number));
       });
-      topActions.append(bookmarkBtn);
+      if (bookmarksVisible) topActions.append(bookmarkBtn);
       cardTop.append(meta, topActions);
       const cardBottom = document.createElement('div'); cardBottom.className = 'question-bottom';
       cardBottom.append(choices, submit);

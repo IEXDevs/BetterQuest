@@ -196,7 +196,7 @@ export function startPageFeatures(document: Document, window: Window, run: Execu
       return found.root;
     },
     attributeFilter: ['class', 'value', 'disabled', 'hidden'], observeOwnedRemovals: true, mount: root => {
-      const workspace = createPdfAssessmentWorkspace(root as HTMLElement, { run });
+      const workspace = createPdfAssessmentWorkspace(root as HTMLElement, { run, bookmarksEnabled: () => ready && Boolean(enabled.bookmarks) });
       return { refresh: () => workspace.reconcile(), dispose: workspace.dispose };
     },
   });
@@ -248,7 +248,7 @@ export function startPageFeatures(document: Document, window: Window, run: Execu
       if (enabled.whimsy) document.documentElement.dataset.betterquestWhimsy = 'enabled';
       else document.documentElement.removeAttribute('data-betterquest-whimsy');
       runtime.reconcile();
-      runtime.refresh(['course-artwork', 'course-details-facelift', 'bookmarks']);
+      runtime.refresh(['course-artwork', 'course-details-facelift', 'bookmarks', 'pdf-assessment-workspace']);
     } catch { /* Do not mount storage-backed features with unknown preferences. */ }
   }
   const reconcile = () => {

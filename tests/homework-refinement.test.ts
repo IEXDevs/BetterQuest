@@ -18,11 +18,11 @@ function homework(status = '') {
     '</tbody></table></div></div></main>', { url: 'https://quest.cns.utexas.edu/student/instances/show?instance=courseuserassignment_1', pretendToBeVisual: true });
 }
 
-function mount(dom: JSDOM) {
+function mount(dom: JSDOM, bookmarksEnabled?: () => boolean) {
   const doc = dom.window.document;
   const root = doc.querySelector<HTMLElement>('#target')!;
   const scrollToCalls: number[] = [];
-  const workspace = createPdfAssessmentWorkspace(root, { createPdfViewer: container => {
+  const workspace = createPdfAssessmentWorkspace(root, { bookmarksEnabled, createPdfViewer: container => {
     const element = doc.createElement('section');
     element.dataset.betterquest = 'interactive-pdf';
     container.append(element);
@@ -33,6 +33,28 @@ function mount(dom: JSDOM) {
   workspace.reconcile();
   return { root, workspace, scrollToCalls, rail: () => doc.querySelector('[data-betterquest="assessment-rail"]')!.shadowRoot! };
 }
+
+test('bookmark preference removes and restores desk icons without changing native answers', () => {
+  for (const status of ['', 'Correct']) {
+    const dom = homework(status);
+    let enabled = true;
+    const { workspace, rail } = mount(dom, () => enabled);
+    const native = dom.window.document.querySelector('select')!;
+    const answer = native.value;
+    try {
+      assert.ok(rail().querySelector('.card-bookmark-btn'));
+      enabled = false;
+      workspace.reconcile();
+      assert.equal(rail().querySelector('.card-bookmark-btn'), null);
+      assert.equal(dom.window.document.querySelector('select'), native);
+      assert.equal(native.value, answer);
+      enabled = true;
+      workspace.reconcile();
+      assert.equal(rail().querySelectorAll('.card-bookmark-btn').length, 1);
+      assert.equal(native.value, answer);
+    } finally { workspace.dispose(); dom.window.close(); }
+  }
+});
 
 test('unused spacers between the due date and the PDF are collapsed without hiding real content', () => {
   const dom = homework();
