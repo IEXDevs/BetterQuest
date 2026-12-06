@@ -123,7 +123,7 @@ export function extractQuestionPoints(runs: PdfTextRun[]): Map<number, number> {
  * Within each boundary, accept valid choice sequences 1..N.
  * Numeric sequences always take precedence over letter sequences (e.g. A, B statements).
  */
-export function mapPdfOptionLabels(runs: PdfTextRun[], optionMaximums: ReadonlyMap<number, number>): PdfOptionTarget[] {
+export function mapPdfOptionLabels(runs: PdfTextRun[], optionMaximums: ReadonlyMap<number, number>, observedSequencesOnly = false): PdfOptionTarget[] {
   const targets: PdfOptionTarget[] = [];
   const positiveMaxes = [...optionMaximums.values()].filter(v => v >= 1 && v <= 9);
   const globalFallback = positiveMaxes.length ? Math.max(...positiveMaxes) : 5;
@@ -217,17 +217,17 @@ export function mapPdfOptionLabels(runs: PdfTextRun[], optionMaximums: ReadonlyM
     };
 
     const numSeqs = parseSequences(false);
-    const validNumSeq = numSeqs.find(seq => seq.length >= maximum);
+    const validNumSeq = numSeqs.find(seq => seq.length >= (observedSequencesOnly ? 2 : maximum));
 
     if (validNumSeq) {
-      targets.push(...validNumSeq.slice(0, maximum));
+      targets.push(...(observedSequencesOnly ? validNumSeq : validNumSeq.slice(0, maximum)));
     } else {
       const hasAnyNumSequence = numSeqs.some(seq => seq.length >= 2);
       if (!hasAnyNumSequence) {
         const letterSeqs = parseSequences(true);
-        const validLetterSeq = letterSeqs.find(seq => seq.length >= maximum);
+        const validLetterSeq = letterSeqs.find(seq => seq.length >= (observedSequencesOnly ? 2 : maximum));
         if (validLetterSeq) {
-          targets.push(...validLetterSeq.slice(0, maximum));
+          targets.push(...(observedSequencesOnly ? validLetterSeq : validLetterSeq.slice(0, maximum)));
         }
       }
     }
@@ -618,6 +618,7 @@ function readAssessmentResponsesFromDom(table: HTMLTableElement): AssessmentResp
         number: clean(cells[0]?.textContent).replace(/\.$/, '') || String(rows.length + 1),
         select: area,
         kind: previousDefinition?.kind === 'numeric' ? 'numeric' : 'free',
+        optionsVerified: Boolean(previousDefinition),
         submit: effectiveSubmit,
         options: [],
         attempts: attempts || 1,

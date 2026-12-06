@@ -8,7 +8,7 @@ import {
   readAssessmentResponses,
   type PdfAssessmentElements,
 } from '../../adapters/quest/assessment';
-import { createInteractivePdfViewer } from './pdf-viewer';
+import { createInteractivePdfViewer, type CorrectPdfAnswer } from './pdf-viewer';
 import { createNumericResponse, NUMERIC_RESPONSE_STYLES, createFreeResponse, type FreeResponse, type NumericResponse } from './numeric-response';
 import { celebrateScreen, flashScreen } from './celebration';
 import { isBetterQuestDebug } from '../../shared/debug';
@@ -1024,6 +1024,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
   /** Survive DataTables Scroller dropping rows from the DOM between reconciles. */
   const knownByNumber = new Map<number, ReturnType<typeof readAssessmentResponses>[number]>();
   const knownAnswered = new Set<number>();
+  const knownCorrectAnswers = new Map<number, CorrectPdfAnswer>();
   const numericInputs = new Map<number, ReturnType<typeof createNumericResponse>>();
   const freeInputs = new Map<number, ReturnType<typeof createFreeResponse>>();
 
@@ -1327,6 +1328,19 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     });
   }
 
+  function correctPdfAnswers(bindings: ReturnType<typeof readAssessmentResponses>, table: HTMLTableElement) {
+    for (const binding of bindings) {
+      const q = Number(binding.number);
+      if (binding.answered && binding.select.value && Number.isInteger(q) && readOutcome(table, binding) === 'correct') {
+        knownCorrectAnswers.set(q, { value: binding.select.value, kind: binding.optionsVerified === false ? 'unknown' : binding.kind || 'choice' });
+      } else if (!binding.answered || readOutcome(table, binding) === 'incorrect') {
+        knownCorrectAnswers.delete(q);
+      }
+    }
+    // Scroller can temporarily detach a previously verified row.
+    return new Map(knownCorrectAnswers);
+  }
+
   function computeOptionMaximums(bindings: ReturnType<typeof readAssessmentResponses>): Map<number, number> {
     const optionMaximums = new Map<number, number>();
     const getBindingMax = (binding: (typeof bindings)[number]): number => {
@@ -1385,6 +1399,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
       onNumericInput: (questionNumber, value) => writeNumericNative(questionNumber, value),
       onNumericSubmit: (questionNumber, value) => writeNumericNative(questionNumber, value, true) && submitNative(questionNumber),
       answeredQuestions,
+      correctAnswers: correctPdfAnswers(bindings, elements.table),
       onChoose: (questionNumber, optionValue) => { chooseNative(questionNumber, optionValue); },
       onSubmit: (questionNumber) => submitNative(questionNumber),
       onPoints: (points) => {
@@ -1776,6 +1791,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     }
     // Use the accumulated set — Scroller may only expose a window of rows now.
     pdfViewer?.setAnsweredQuestions?.(new Set(knownAnswered));
+    pdfViewer?.setCorrectAnswers?.(correctPdfAnswers(bindings, elements.table));
 
     // When all questions of the homework are completed, mark the assignment completed in storage:
     const totalQuestions = Math.max(bindings.length, knownByNumber.size);
@@ -2116,6 +2132,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     pdfViewer?.dispose(); pdfViewer = undefined; host.remove(); style.remove();
     lastBindings = [];
     knownByNumber.clear(); knownAnswered.clear(); questionPoints.clear();
+    knownCorrectAnswers.clear();
     markedCorrect.clear(); wrongMarks.clear();
   } };
 }

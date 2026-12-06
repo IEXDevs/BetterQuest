@@ -329,12 +329,12 @@ test('interactive PDF marks wrong answers and celebrates correct ones', async ()
     viewer.celebrate(1, '1', true);
     const boxes = viewer.element.shadowRoot!.querySelectorAll<HTMLElement>('.option-hit[data-question="1"]');
     const visible = viewer.element.shadowRoot!.querySelectorAll<HTMLElement>('.option-hit[data-question="1"]:not([hidden])');
-    assert.equal(visible.length, 1, 'Other options disappear once answered correctly');
+    assert.equal(visible.length, 3, 'All printed options remain visible for review after a correct answer');
     assert.ok(boxes[0].classList.contains('is-correct'), 'Correct answer is highlighted green');
     assert.ok(!boxes[0].classList.contains('is-wrong'));
     const party = dom.window.document.body.querySelector<HTMLElement>('.bq-celebration');
     assert.equal(party, null, 'Default feedback stays on the question without a full-screen overlay');
-    assert.match(viewer.element.shadowRoot!.querySelector('.meta')!.textContent!, /1 answer choice/, 'Kept correct answer stays counted');
+    assert.match(viewer.element.shadowRoot!.querySelector('.meta')!.textContent!, /All questions completed/, 'Review markers are not counted as unanswered choices');
   } finally {
     viewer.dispose();
     dom.window.close();
@@ -366,9 +366,9 @@ test('a fresh verdict reveals a suppressed answer box and still celebrates', asy
     assert.ok(boxes.every(box => box.hidden), 'Answered questions start suppressed');
     const target = viewer.element.shadowRoot!.querySelector<HTMLElement>('.option-hit[data-option="2"]')!;
 
-    // Plain load of an old correct answer: stays hidden, no celebration replay.
+    // Reload restores an old correct answer without replaying celebration.
     viewer.celebrate(1, '2', false);
-    assert.ok(target.hidden, 'Historical answers stay suppressed');
+    assert.ok(!target.hidden, 'Historical correct answers remain visible for review');
     assert.equal(dom.window.document.body.querySelector('.bq-celebration'), null, 'No celebration replay on load');
 
     // Fresh verdict: the box comes back and the screen lights up green.
