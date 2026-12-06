@@ -11,6 +11,39 @@ import { NUMERIC_RESPONSE_STYLES, createNumericResponse } from '../src/features/
 
 const fixture = readFileSync(new URL('./fixtures/quest-numeric-response.html', import.meta.url), 'utf8');
 const descriptor: NumericResponse = { value: '', placeholder: 'ex: 20.5 or 3.1e6', title: 'Enter integer, decimal or scientific notation.', maxLength: 255, disabled: false };
+
+test('fresh correct numeric answers stay visible and read-only through refreshes and remapping', async () => {
+  const dom = new JSDOM('<div></div>', { url: 'https://quest.cns.utexas.edu/student/instances/show' });
+  let submits = 0;
+  const viewer = createInteractivePdfViewer(dom.window.document.querySelector('div')!, {
+    url: '/student/images/problem_pdf?instance=courseuserassignment_1',
+    optionMaximums: new Map([[7, 0]]), numericResponses: new Map([[7, descriptor]]),
+    onChoose() {}, onNumericInput: () => true, onNumericSubmit: () => { submits++; return true; },
+    openDocument: async () => ({ pageCount: 1, destroy() {}, async renderPage() {
+      return { width: 600, height: 800, runs: [run('007', 80), run('Numeric question', 140)] };
+    } }),
+  });
+  try {
+    assert.equal(await viewer.ready, true);
+    viewer.setAnsweredQuestions(new Set([7]));
+    viewer.celebrate(7, '3', true);
+    viewer.setNumericResponses(new Map([[7, { ...descriptor, value: '3', disabled: true }]]));
+    viewer.setAnsweredQuestions(new Set([7]));
+    viewer.setOptionMaximums(new Map([[7, 0], [8, 3]]));
+    const form = viewer.element.shadowRoot!.querySelector<HTMLElement>('.pdf-numeric-response[data-question="7"]')!;
+    assert.equal(form.hidden, false);
+    assert.equal(form.dataset.correct, 'true');
+    const input = form.querySelector('input')!;
+    const button = form.querySelector('button')!;
+    assert.equal(input.value, '3');
+    assert.equal(input.readOnly, true);
+    assert.equal(button.disabled, true);
+    assert.equal(button.dataset.valid, 'true');
+    button.click();
+    assert.equal(submits, 0, 'correct feedback cannot submit the answer again');
+    assert.equal(viewer.element.shadowRoot!.querySelector('.option-hit[data-question="7"]'), null);
+  } finally { viewer.dispose(); dom.window.close(); }
+});
 const run = (text: string, top: number, left = 50, height = 14) => ({ text, top, left, width: 120, height, page: 1 });
 const runs = [run('007', 80), run('Find the value of f at (2, 1)', 130), run('f(x,y) = x+y', 190), run('008', 400), run('Find the derivative', 440), run('1.', 490), run('2.', 550)];
 

@@ -1192,7 +1192,7 @@ test('interactive PDF viewer mounts compact circular badges directly on option n
     assert.match(css, /\.option-hit\{[^}]*background:transparent/, 'row-sized hit areas stay invisible instead of covering answer content');
     assert.match(css, /\.option-hit-face\{[^}]*border-radius:999px/, 'visible marker remains a compact rounded badge');
     assert.match(css, /\.option-hit-digit\{font-size:72cqh/, 'badge digits scale with their PDF-sized marker');
-    assert.match(css, /\.option-hit-digit\{[^}]*transform:translate\(\.04em,-\.05em\)/, 'badge digits use optical centering inside their pills');
+    assert.doesNotMatch(css, /\.option-hit-digit\{[^}]*transform:translate/, 'badge digits stay grid-centered without an extra positional offset');
     assert.doesNotMatch(css, /width:calc\(40px \* var\(--bq-pdf-zoom, 1\)\)!important/, 'badges no longer use a fixed oversized box');
   } finally {
     viewer.dispose();

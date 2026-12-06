@@ -992,7 +992,8 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
           numeric.element.classList.add('pdf-numeric-response');
           numeric.element.style.left = `${area.left}%`; numeric.element.style.top = `${area.top}%`;
           numeric.element.style.width = `${area.width}%`; numeric.element.style.height = `${area.height}%`;
-          numeric.element.hidden = currentAnswered.has(question);
+          numeric.element.hidden = currentAnswered.has(question) && !keptCorrect.has(question);
+          if (keptCorrect.has(question)) numeric.setCorrect(response.value);
           page.root.append(numeric.element); numericInputs.set(question, numeric);
         }
 
@@ -1365,6 +1366,18 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
       if (verdict === 'wrong') flashScreen(screenLayerHost());
     },
     celebrate(questionNumber: number, optionValue: string, party: boolean) {
+      const numeric = numericInputs.get(questionNumber);
+      if (numeric && numericResponses.has(questionNumber)) {
+        if (numeric.element.hidden && !party) return;
+        keptCorrect.add(questionNumber);
+        numeric.element.hidden = false;
+        numeric.setCorrect(optionValue);
+        const response = numericResponses.get(questionNumber)!;
+        numericResponses.set(questionNumber, { ...response, value: optionValue });
+        if (party) celebrateScreen(screenLayerHost());
+        refreshMeta();
+        return;
+      }
       if (freeResponses.has(questionNumber)) {
         if (party) celebrateScreen(screenLayerHost());
         const confirm = submitButtons.get(questionNumber);
@@ -1408,7 +1421,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
     setAnsweredQuestions(answered: ReadonlySet<number>) {
       if (disposed) return;
       currentAnswered = new Set(answered);
-      for (const [question, input] of numericInputs) input.element.hidden = currentAnswered.has(question);
+      for (const [question, input] of numericInputs) input.element.hidden = currentAnswered.has(question) && !keptCorrect.has(question);
       if (isBetterQuestDebug(element.ownerDocument)) {
         const list = [...currentAnswered].sort((a, b) => a - b);
         console.info(`[BetterQuest debug] PDF treats these questions as completed (boxes hidden): ${list.length ? list.join(', ') : '(none)'}`);

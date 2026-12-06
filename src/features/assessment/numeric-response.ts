@@ -23,6 +23,8 @@ export const NUMERIC_RESPONSE_STYLES = `
   .numeric-response button{flex-shrink:0;min-height:32px;padding:6px 9px;border:1px solid var(--bq-border,#cbd5e1);border-radius:5px;background:var(--bq-raised,#eef2f6);color:var(--bq-text,#18253a);font:600 12px/1.4 system-ui,sans-serif;cursor:pointer}
   .numeric-response button:disabled{opacity:.5;cursor:default}
   .numeric-response button[data-valid="true"]{background:linear-gradient(135deg,#16a34a,#15803d);border-color:#15803d;color:#fff}
+  .numeric-response[data-correct="true"] input{border-color:#16a34a}
+  .numeric-response[data-correct="true"] button:disabled{opacity:1}
   .numeric-response :focus-visible{outline:2px solid var(--bq-accent,#227ab0);outline-offset:2px}
   .free-response{display:flex;flex-direction:column;gap:6px;min-width:0;font:12px/1.4 system-ui,sans-serif}
   .free-response[hidden]{display:none!important}
@@ -44,8 +46,9 @@ export function createNumericResponse(document: Document, questionNumber: number
   const submit = document.createElement('button'); submit.type = 'button'; submit.textContent = 'Submit';
   submit.setAttribute('aria-label', `Submit question ${questionNumber}`);
   let disabled = response.disabled;
+  let correct = false;
   const isValid = () => {
-    if (disabled || !input.value.trim()) return false;
+    if (correct || disabled || !input.value.trim()) return false;
     try {
       if (typeof input.checkValidity === 'function' && !input.checkValidity()) return false;
     } catch { return false; }
@@ -54,16 +57,17 @@ export function createNumericResponse(document: Document, questionNumber: number
   const paint = () => {
     const valid = isValid();
     submit.disabled = !valid;
-    submit.dataset.valid = String(valid);
+    submit.dataset.valid = String(correct || valid);
   };
   const setValue = (value: string) => { if (input.value !== value) input.value = value; paint(); };
   const update = (next: NumericResponse) => {
-    disabled = next.disabled; input.disabled = disabled;
+    disabled = next.disabled; input.disabled = disabled && !correct; input.readOnly = correct;
     input.placeholder = next.placeholder; input.title = next.title;
     if (next.maxLength >= 0) input.maxLength = next.maxLength; else input.removeAttribute('maxlength');
     setValue(next.value);
   };
   input.addEventListener('input', () => {
+    if (correct) return;
     input.setAttribute('aria-invalid', String(!onInput(input.value))); paint();
   });
   submit.addEventListener('click', event => {
@@ -75,7 +79,18 @@ export function createNumericResponse(document: Document, questionNumber: number
     if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); submit.click(); }
   });
   element.append(input, submit); update(response);
-  return { element, input, submit, update, setValue };
+  const setCorrect = (value: string) => {
+    correct = true;
+    element.dataset.correct = 'true';
+    input.disabled = false;
+    input.readOnly = true;
+    input.removeAttribute('aria-invalid');
+    input.setAttribute('aria-label', `Correct answer for question ${questionNumber}`);
+    submit.setAttribute('aria-label', `Question ${questionNumber} correct`);
+    submit.title = `Question ${questionNumber} correct`;
+    setValue(value);
+  };
+  return { element, input, submit, update, setValue, setCorrect };
 }
 
 export function createFreeResponse(document: Document, questionNumber: number, response: FreeResponse,

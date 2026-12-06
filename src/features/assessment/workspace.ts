@@ -1345,10 +1345,11 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
 
     for (const binding of bindings) {
       const questionNumber = Number(binding.number);
+      if (binding.optionsVerified === false) continue;
       if (binding.kind === 'free' && Number.isInteger(questionNumber) && questionNumber > 0) { optionMaximums.set(questionNumber, -1); continue; }
       if (binding.kind === 'numeric' && Number.isInteger(questionNumber) && questionNumber > 0) { optionMaximums.set(questionNumber, 0); continue; }
       let maximum = getBindingMax(binding);
-      if (!maximum || maximum <= 1) maximum = fallbackMax;
+      if (!maximum || (maximum <= 1 && binding.optionsVerified !== true)) maximum = fallbackMax;
       if (Number.isInteger(questionNumber) && questionNumber > 0 && maximum > 0 && maximum <= 9) {
         optionMaximums.set(questionNumber, maximum);
       }
