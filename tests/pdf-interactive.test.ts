@@ -4,6 +4,33 @@ import { JSDOM } from 'jsdom';
 
 const textRun = (text: string, top: number, left = 55) => ({ text, page: 1, left, top, width: 12, height: 12 });
 
+test('retained correct choice feedback ignores clicks while unfinished questions remain selectable', async () => {
+  const { createInteractivePdfViewer } = await import('../src/features/assessment/pdf-viewer');
+  const dom = new JSDOM('<div></div>', { url: 'https://quest.cns.utexas.edu/student/instances/show' });
+  const choices: number[] = [];
+  const viewer = createInteractivePdfViewer(dom.window.document.querySelector('div')!, {
+    url: '/student/images/problem_pdf?instance=courseuserassignment_1',
+    optionMaximums: new Map([[1, 2], [2, 2]]), onChoose: q => choices.push(q),
+    openDocument: async () => ({ pageCount: 1, destroy() {}, async renderPage() {
+      return { width: 600, height: 800, runs: [textRun('001', 50), textRun('1.', 100), textRun('2.', 150), textRun('002', 300), textRun('1.', 350), textRun('2.', 400)] };
+    } }),
+  });
+  try {
+    assert.equal(await viewer.ready, true);
+    viewer.setAnsweredQuestions(new Set([1]));
+    viewer.celebrate(1, '1', true);
+    const shadow = viewer.element.shadowRoot!;
+    const correct = shadow.querySelector<HTMLButtonElement>('.option-hit.is-correct')!;
+    assert.equal(correct.hidden, false);
+    correct.click();
+    shadow.querySelector<HTMLButtonElement>('.option-hit[data-question="1"][data-option="2"]')!
+      .dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    assert.deepEqual(choices, []);
+    shadow.querySelector<HTMLButtonElement>('.option-hit[data-question="2"]')!.click();
+    assert.deepEqual(choices, [2]);
+  } finally { viewer.dispose(); dom.window.close(); }
+});
+
 test('interactive PDF viewer turns mapped answer rows into wide explicit-choice controls', async () => {
   const module = await import('../src/features/assessment/pdf-viewer').catch(() => null);
   assert.ok(module, 'interactive PDF viewer module must exist');

@@ -1217,6 +1217,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
           face.style.height = `${(visual.height / areaHeight) * 100}%`;
           button.addEventListener('click', (event) => {
             event.stopPropagation();
+            if (disposed || currentAnswered.has(target.questionNumber) || keptCorrect.has(target.questionNumber)) return;
             options.onChoose(target.questionNumber, target.optionValue);
           });
           page.root.append(button);

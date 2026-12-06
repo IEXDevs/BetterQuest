@@ -915,6 +915,8 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     suspendedPdfSources.clear();
   }
   function syncPdfVisibility(active: boolean) {
+    // Never hide the original unless there is an actual replacement viewer.
+    active = active && Boolean(pdfViewer);
     if (!active) restoreNativePdfSources();
     if (!root.isConnected) return;
     const elements = findPdfAssessment(document); if (!elements || elements.root !== root) return;
@@ -1363,7 +1365,8 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     const availability = availabilitySnapshot(elements, bindings);
     const numericMap = numericResponses(bindings, availability);
     const freeMap = freeResponses(bindings, availability);
-    if (!optionMaximums.size && !numericMap.size && !freeMap.size) return;
+    // Completed rows may contain only submitted values, with no verified
+    // choice definitions. The document must still open for read-only review.
     if (isBetterQuestDebug(root.ownerDocument)) {
       const map = [...optionMaximums.entries()].sort((a, b) => a[0] - b[0]).map(([q, m]) => `Q${q}:${m}`);
       const done = bindings.filter(b => b.answered).map(b => b.number);
