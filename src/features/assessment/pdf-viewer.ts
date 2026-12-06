@@ -249,7 +249,10 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
   const style = document.createElement('style');
   style.textContent = `
     ${NUMERIC_RESPONSE_STYLES}
-    .pdf-numeric-response{position:absolute;z-index:3;background:var(--bq-surface,#fff);border-radius:5px;padding:calc(4px * var(--bq-pdf-zoom,1))}
+    /* Answer overlays follow the paper toggle, independently of Quest's theme. */
+    .pdf-numeric-response{--bq-surface:#fff;--bq-raised:#f1f5f9;--bq-text:#18253a;--bq-border:#cbd5e1;--bq-muted:#64748b;--bq-accent:#4f46e5;color-scheme:light;position:absolute;z-index:3;background:var(--bq-surface);border-radius:5px;padding:calc(4px * var(--bq-pdf-zoom,1))}
+    :host([data-dark-pages="true"]) .pdf-numeric-response{--bq-surface:#18253a;--bq-raised:#26384f;--bq-text:#e2e8f0;--bq-border:#53677f;--bq-muted:#a5b5c8;--bq-accent:#a5b4fc;color-scheme:dark}
+    .pdf-numeric-response input::placeholder{color:var(--bq-muted);opacity:1}
     .pdf-numeric-response input,.pdf-numeric-response button{min-height:0;height:100%;padding:calc(6px * var(--bq-pdf-zoom,1)) calc(8px * var(--bq-pdf-zoom,1));font-size:clamp(12px,calc(14px * var(--bq-pdf-zoom,1)),20px)}
     .pdf-numeric-response button[data-valid="true"]{background:linear-gradient(135deg,#16a34a,#15803d);border-color:#15803d;color:#fff}
 
