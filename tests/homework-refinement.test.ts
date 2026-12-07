@@ -18,11 +18,11 @@ function homework(status = '') {
     '</tbody></table></div></div></main>', { url: 'https://quest.cns.utexas.edu/student/instances/show?instance=courseuserassignment_1', pretendToBeVisual: true });
 }
 
-function mount(dom: JSDOM) {
+function mount(dom: JSDOM, bookmarksEnabled?: () => boolean) {
   const doc = dom.window.document;
   const root = doc.querySelector<HTMLElement>('#target')!;
   const scrollToCalls: number[] = [];
-  const workspace = createPdfAssessmentWorkspace(root, { createPdfViewer: container => {
+  const workspace = createPdfAssessmentWorkspace(root, { bookmarksEnabled, createPdfViewer: container => {
     const element = doc.createElement('section');
     element.dataset.betterquest = 'interactive-pdf';
     container.append(element);
@@ -33,6 +33,28 @@ function mount(dom: JSDOM) {
   workspace.reconcile();
   return { root, workspace, scrollToCalls, rail: () => doc.querySelector('[data-betterquest="assessment-rail"]')!.shadowRoot! };
 }
+
+test('bookmark preference removes and restores desk icons without changing native answers', () => {
+  for (const status of ['', 'Correct']) {
+    const dom = homework(status);
+    let enabled = true;
+    const { workspace, rail } = mount(dom, () => enabled);
+    const native = dom.window.document.querySelector('select')!;
+    const answer = native.value;
+    try {
+      assert.ok(rail().querySelector('.card-bookmark-btn'));
+      enabled = false;
+      workspace.reconcile();
+      assert.equal(rail().querySelector('.card-bookmark-btn'), null);
+      assert.equal(dom.window.document.querySelector('select'), native);
+      assert.equal(native.value, answer);
+      enabled = true;
+      workspace.reconcile();
+      assert.equal(rail().querySelectorAll('.card-bookmark-btn').length, 1);
+      assert.equal(native.value, answer);
+    } finally { workspace.dispose(); dom.window.close(); }
+  }
+});
 
 test('unused spacers between the due date and the PDF are collapsed without hiding real content', () => {
   const dom = homework();
@@ -264,6 +286,42 @@ test('answer pane question numbers are clickable and register', () => {
     number.addEventListener('click', () => { clicked = true; });
     number.click();
     assert.equal(clicked, true);
+  } finally { workspace.dispose(); dom.window.close(); }
+});
+
+test('workspace starts tall and keeps the same height regardless of initial page position', () => {
+  const dom = homework();
+  const doc = dom.window.document;
+  const root = doc.querySelector<HTMLElement>('#target')!;
+  const frame = doc.querySelector<HTMLElement>('#pdf-frame')!;
+  Object.defineProperty(dom.window, 'innerHeight', { value: 800, configurable: true });
+  const navbar = doc.createElement('nav'); navbar.className = 'qh-navbar'; doc.body.prepend(navbar);
+  navbar.getBoundingClientRect = () => ({ top: 0, left: 0, right: 600, bottom: 48, width: 600, height: 48, x: 0, y: 0, toJSON() {} });
+  let top = 400;
+  frame.getBoundingClientRect = () => ({ top, left: 0, right: 600, bottom: top + 300, width: 600, height: 300, x: 0, y: top, toJSON() {} });
+  const pending = new Map<number, FrameRequestCallback>();
+  let id = 0;
+  dom.window.requestAnimationFrame = callback => { pending.set(++id, callback); return id; };
+  dom.window.cancelAnimationFrame = handle => { pending.delete(handle); };
+  const flush = () => { const callbacks = [...pending.values()]; pending.clear(); callbacks.forEach(callback => callback(0)); };
+  const { workspace } = mount(dom);
+  try {
+    assert.equal(root.style.getPropertyValue('--bq-pdf-workspace-height'), '740px', 'assessment header does not shrink the initial reader');
+    top = 120;
+    flush();
+    assert.equal(root.style.getPropertyValue('--bq-pdf-workspace-height'), '740px', 'late layout changes do not change the reader height');
+    top = 60;
+    dom.window.dispatchEvent(new dom.window.Event('scroll'));
+    flush();
+    assert.equal(root.style.getPropertyValue('--bq-pdf-workspace-height'), '740px', 'scrolling cannot change reader height');
+    Object.defineProperty(dom.window, 'innerHeight', { value: 600, configurable: true });
+    dom.window.dispatchEvent(new dom.window.Event('resize'));
+    assert.equal(root.style.getPropertyValue('--bq-pdf-workspace-height'), '540px', 'smaller laptop viewports still resize normally');
+    workspace.dispose();
+    top = 0;
+    dom.window.dispatchEvent(new dom.window.Event('scroll'));
+    flush();
+    assert.equal(root.style.getPropertyValue('--bq-pdf-workspace-height'), '', 'disposed workspace stops reacting');
   } finally { workspace.dispose(); dom.window.close(); }
 });
 

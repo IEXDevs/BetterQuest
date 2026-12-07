@@ -8,6 +8,8 @@ export interface AssessmentResponseBinding {
   kind?: 'choice' | 'numeric' | 'free';
   submit: HTMLButtonElement;
   options: { value: string; label: string }[];
+  /** Static answers alone cannot establish a response type or option count. */
+  optionsVerified?: boolean;
   attempts: number;
   answered: boolean;
 }
@@ -121,7 +123,7 @@ export function extractQuestionPoints(runs: PdfTextRun[]): Map<number, number> {
  * Within each boundary, accept valid choice sequences 1..N.
  * Numeric sequences always take precedence over letter sequences (e.g. A, B statements).
  */
-export function mapPdfOptionLabels(runs: PdfTextRun[], optionMaximums: ReadonlyMap<number, number>): PdfOptionTarget[] {
+export function mapPdfOptionLabels(runs: PdfTextRun[], optionMaximums: ReadonlyMap<number, number>, observedSequencesOnly = false): PdfOptionTarget[] {
   const targets: PdfOptionTarget[] = [];
   const positiveMaxes = [...optionMaximums.values()].filter(v => v >= 1 && v <= 9);
   const globalFallback = positiveMaxes.length ? Math.max(...positiveMaxes) : 5;
@@ -215,17 +217,17 @@ export function mapPdfOptionLabels(runs: PdfTextRun[], optionMaximums: ReadonlyM
     };
 
     const numSeqs = parseSequences(false);
-    const validNumSeq = numSeqs.find(seq => seq.length >= maximum);
+    const validNumSeq = numSeqs.find(seq => seq.length >= (observedSequencesOnly ? 2 : maximum));
 
     if (validNumSeq) {
-      targets.push(...validNumSeq.slice(0, maximum));
+      targets.push(...(observedSequencesOnly ? validNumSeq : validNumSeq.slice(0, maximum)));
     } else {
       const hasAnyNumSequence = numSeqs.some(seq => seq.length >= 2);
       if (!hasAnyNumSequence) {
         const letterSeqs = parseSequences(true);
-        const validLetterSeq = letterSeqs.find(seq => seq.length >= maximum);
+        const validLetterSeq = letterSeqs.find(seq => seq.length >= (observedSequencesOnly ? 2 : maximum));
         if (validLetterSeq) {
-          targets.push(...validLetterSeq.slice(0, maximum));
+          targets.push(...(observedSequencesOnly ? validLetterSeq : validLetterSeq.slice(0, maximum)));
         }
       }
     }
@@ -459,7 +461,10 @@ let lastResponseSummary = '';
 // Weak keys let removed/recycled Quest rows be collected. Unchanged reads must
 // not manufacture a fresh select and option subtree for every static answer.
 const staticResponseControls = new WeakMap<HTMLTableRowElement, { select: HTMLSelectElement; optionCount: number }>();
-const staticFreeControls = new WeakMap<HTMLTableRowElement, HTMLTextAreaElement>();
+const staticFreeControls = new WeakMap<HTMLTableRowElement, HTMLTextAreaElement | HTMLInputElement>();
+// Keep only response definitions, never live nodes or answer values. Stable row
+// IDs survive DataTables replacing the entire TR after a submission.
+const responseDefinitions = new WeakMap<HTMLTableElement, Map<string, { kind: 'choice' | 'numeric' | 'free'; options: AssessmentResponseBinding['options'] }>>();
 const missingSubmitControls = new WeakMap<HTMLTableRowElement, HTMLButtonElement>();
 function missingSubmit(row: HTMLTableRowElement): HTMLButtonElement {
   let button = missingSubmitControls.get(row);
@@ -472,6 +477,8 @@ function missingSubmit(row: HTMLTableRowElement): HTMLButtonElement {
 
 function readAssessmentResponsesFromDom(table: HTMLTableElement): AssessmentResponseBinding[] {
   const rows: AssessmentResponseBinding[] = [];
+  let definitions = responseDefinitions.get(table);
+  if (!definitions) { definitions = new Map(); responseDefinitions.set(table, definitions); }
   const trElements = table.querySelectorAll<HTMLTableRowElement>('tbody > tr, :scope > tr');
   const revealing = Boolean(table.closest('[data-betterquest-native-visible="true"]'));
 
@@ -491,6 +498,7 @@ function readAssessmentResponsesFromDom(table: HTMLTableElement): AssessmentResp
     // A text input with no numeric affordances is a short prose answer, not a number.
     const proseInput = textInput && !isNumericTextInput(textInput) ? textInput : null;
     const numeric = textInput && !proseInput ? textInput : null;
+    const previousDefinition = definitions.get(id);
     // Never match per-row history toggles or other non-submit buttons: only
     // explicit submit controls qualify, and anything history-related is out.
     const submitCandidates = [...row.querySelectorAll<HTMLButtonElement>(
@@ -512,7 +520,7 @@ function readAssessmentResponsesFromDom(table: HTMLTableElement): AssessmentResp
       val = numeric.value;
     } else {
       const answerText = clean(cells[1]?.textContent);
-      const answerMatch = answerText.match(/^([1-9])\b/);
+      const answerMatch = answerText.match(/^([1-9])$/);
       val = answerMatch ? answerMatch[1] : '';
     }
 
@@ -543,6 +551,7 @@ function readAssessmentResponsesFromDom(table: HTMLTableElement): AssessmentResp
 
     const prose = free ?? proseInput;
     if (prose) {
+      definitions.set(id, { kind: 'free', options: [] });
       const text = prose.value.trim();
       const proseDisabled = prose.disabled || prose.readOnly || prose.getAttribute('aria-disabled') === 'true';
       rows.push({ id, number: clean(cells[0]?.textContent).replace(/\.$/, '') || String(rows.length + 1),
@@ -552,6 +561,7 @@ function readAssessmentResponsesFromDom(table: HTMLTableElement): AssessmentResp
       continue;
     }
     if (numeric) {
+      definitions.set(id, { kind: 'numeric', options: [] });
       rows.push({ id, number: clean(cells[0]?.textContent).replace(/\.$/, '') || String(rows.length + 1),
         select: numeric, kind: 'numeric', submit: submit || missingSubmit(row), options: [], attempts,
         answered: isCorrect || triesExhausted || ((numeric.disabled || numeric.readOnly) && Boolean(val)) || Boolean(!isSubmitAvailable && val && recorded),
@@ -568,9 +578,11 @@ function readAssessmentResponsesFromDom(table: HTMLTableElement): AssessmentResp
           .filter(opt => opt.value);
       }
       if (!options.length) {
-        const optionCount = Math.max(maxTries, 5);
-        options = Array.from({ length: optionCount }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
+        options = previousDefinition?.kind === 'choice' ? previousDefinition.options : [];
       }
+      const nativeOptions = [...select.options].filter(option => option.value)
+        .map(option => ({ value: option.value, label: clean(option.textContent) || option.value }));
+      if (nativeOptions.length) definitions.set(id, { kind: 'choice', options: nativeOptions });
       const selectDisabled = select.disabled || select.getAttribute('aria-disabled') === 'true';
       const isAnswered = isCorrect || triesExhausted || (selectDisabled && Boolean(val)) || Boolean(!isSubmitAvailable && val && recorded);
       rows.push({
@@ -579,33 +591,34 @@ function readAssessmentResponsesFromDom(table: HTMLTableElement): AssessmentResp
         select,
         submit: submit || missingSubmit(row),
         options,
+        optionsVerified: nativeOptions.length > 0 || previousDefinition?.kind === 'choice',
         attempts,
         answered: isAnswered,
       });
       continue;
     }
 
-    // No live control: normally a static completed answer. A lone digit is a
-    // finished choice answer (e.g. "3" in quest-responses.html); longer prose
-    // is a finished free response and must never invent choice boxes.
+    // A submitted number does not identify the response type. Preserve the
+    // native definition when known; never infer choices from the attempt limit.
     const staticText = clean(cells[1]?.textContent);
-    const staticDigit = staticText.match(/^([1-9])\b/);
-    if (!staticDigit && staticText) {
+    const staticDigit = staticText.match(/^([1-9])$/);
+    if ((previousDefinition && previousDefinition.kind !== 'choice') || (!staticDigit && staticText)) {
       let area = staticFreeControls.get(row);
       if (!area) {
-        area = row.ownerDocument.createElement('textarea'); area.disabled = true;
+        area = row.ownerDocument.createElement(previousDefinition?.kind === 'numeric' ? 'input' : 'textarea'); area.disabled = true;
         area.setAttribute('aria-label', 'Submitted free response');
         staticFreeControls.set(row, area);
       }
       area.value = staticText;
-      const effectiveSubmit = submit || missingSubmit(row);
+      const effectiveSubmit = missingSubmit(row);
       if (!effectiveSubmit.disabled) effectiveSubmit.disabled = true;
       if (!effectiveSubmit.hidden) effectiveSubmit.hidden = true;
       rows.push({
         id,
         number: clean(cells[0]?.textContent).replace(/\.$/, '') || String(rows.length + 1),
         select: area,
-        kind: 'free',
+        kind: previousDefinition?.kind === 'numeric' ? 'numeric' : 'free',
+        optionsVerified: Boolean(previousDefinition),
         submit: effectiveSubmit,
         options: [],
         attempts: attempts || 1,
@@ -613,8 +626,8 @@ function readAssessmentResponsesFromDom(table: HTMLTableElement): AssessmentResp
       });
       continue;
     }
-    const optionCount = Math.max(val ? Number(val) : 1, maxTries, 5);
-    const options = Array.from({ length: optionCount }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
+    const options = previousDefinition?.kind === 'choice' ? previousDefinition.options : val ? [{ value: val, label: val }] : [];
+    const optionCount = options.length;
     let controls = staticResponseControls.get(row);
     if (!controls || controls.optionCount !== optionCount) {
       const select = row.ownerDocument.createElement('select'); select.disabled = true;
@@ -626,8 +639,12 @@ function readAssessmentResponsesFromDom(table: HTMLTableElement): AssessmentResp
       controls = { select, optionCount }; staticResponseControls.set(row, controls);
     }
     const syntheticSelect = controls.select;
+    if (!previousDefinition && val && syntheticSelect.options[0]) {
+      syntheticSelect.options[0].value = val;
+      syntheticSelect.options[0].textContent = val;
+    }
     syntheticSelect.value = val || '1';
-    const effectiveSubmit = submit || missingSubmit(row);
+    const effectiveSubmit = missingSubmit(row);
     if (!effectiveSubmit.disabled) effectiveSubmit.disabled = true;
     if (!effectiveSubmit.hidden) effectiveSubmit.hidden = true;
     rows.push({
@@ -636,6 +653,7 @@ function readAssessmentResponsesFromDom(table: HTMLTableElement): AssessmentResp
       select: syntheticSelect,
       submit: effectiveSubmit,
       options,
+      optionsVerified: previousDefinition?.kind === 'choice',
       attempts: attempts || (val ? 1 : 0),
       answered: Boolean(val) || isCorrect || triesExhausted,
     });

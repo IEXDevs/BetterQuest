@@ -4,6 +4,8 @@ import { JSDOM } from 'jsdom';
 import { startIntegration } from '../src/content/integration';
 import { findNavigation } from '../src/content/navigation';
 import { isPing, isStudentPage } from '../src/shared/messages';
+import { LocalRepository } from '../src/storage/repository';
+import type { LocalState } from '../src/shared/models';
 
 const trail = '<nav class="qh-navbar"><div class="qh-breadcrumbs"><nav aria-label="breadcrumb"><ol class="qh-breadcrumb"><li>Home</li><li>Fall 2026</li><li>Course</li><li>My Assignments</li></ol></nav></div><ul class="qh-nav"><li><a href="/student/account">Account</a></li></ul></nav>';
 const accountTrail = `<nav class="qh-navbar"><div class="qh-breadcrumbs"></div><ul class="qh-nav">
@@ -16,13 +18,18 @@ const accountTrail = `<nav class="qh-navbar"><div class="qh-breadcrumbs"></div><
   <li class="qh-nav-item qh-dropdown"><a class="qh-nav-link qh-dropdown-toggle" href="#">Shortcuts</a></li>
 </ul></nav>`;
 const pause = () => new Promise(resolve => setTimeout(resolve, 130));
-function setup(html = trail) {
+function storedPreferences() {
+  let raw: LocalState | undefined;
+  const repo = new LocalRepository({ read: async () => raw, write: async state => { raw = structuredClone(state); } });
+  return { run: (command: Parameters<typeof repo.execute>[0]) => repo.execute(command), subscribe: () => () => {} };
+}
+function setup(html = trail, options: Parameters<typeof startIntegration>[2] = {}) {
   const dom = new JSDOM(`<body>${html}<main><input value="unchanged"></main></body>`, {
     url: 'https://quest.cns.utexas.edu/student/assignments',
     pretendToBeVisual: true,
   });
   const document = dom.window.document;
-  const integration = startIntegration(document, dom.window as unknown as Window);
+  const integration = startIntegration(document, dom.window as unknown as Window, options);
   const navigation = () => document.querySelector<HTMLElement>('[data-betterquest="navigation"]');
   const root = () => navigation();
   const button = () => navigation()?.querySelector<HTMLButtonElement>('button.qh-nav-link');
@@ -39,9 +46,11 @@ test('single selector: missing navigation is a no-op, without fallback injection
   } finally { f.cleanup(); }
 });
 
-test('one button between breadcrumbs and nav; unverified pages do not open an assignment overlay', () => {
-  const f = setup();
+test('one button between breadcrumbs and nav; unverified pages do not open an assignment overlay', async () => {
+  // The saved-questions button only appears once preferences confirm bookmarks are on.
+  const f = setup(trail, storedPreferences() as Parameters<typeof startIntegration>[2]);
   try {
+    await pause();
     const breadcrumbs = f.document.querySelector('.qh-breadcrumbs')!;
     const originalNav = f.document.querySelector('.qh-nav')!;
     const originalMarkup = [breadcrumbs.outerHTML, originalNav.querySelector(':scope > li:not([data-betterquest])')!.outerHTML];

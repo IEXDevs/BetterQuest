@@ -469,7 +469,7 @@ export function createSettingsMenu(
   const inputs = new Map<FeatureName, HTMLInputElement>();
   for (const [feature, name, description] of [
     ['assignments', 'Assignment tracker', 'Homepage overview and course summaries.'],
-    ['bookmarks', 'Question bookmarks', 'Show save icons; saved questions remain available.'],
+    ['bookmarks', 'Question bookmarks', 'Show bookmark tools; saved questions are kept when off.'],
     ['animations', 'Animations', 'Fluid backgrounds, celebration walls, and motion.'],
     ['whimsy', 'Whimsy mode', 'Random funny pictures celebrate right and wrong answers.'],
   ] as const) {
@@ -524,6 +524,8 @@ export function createSettingsMenu(
   saved.className = 'saved-action';
   saved.type = 'button';
   saved.textContent = 'Saved questions';
+  saved.hidden = true;
+  saved.style.setProperty('display', 'none', 'important');
   saved.addEventListener('click', () => {
     close(false);
     actions.saved();
@@ -585,6 +587,9 @@ export function createSettingsMenu(
   function paint() {
     if (!preference) return;
     const features = featurePreferences(preference);
+    saved.hidden = !features.bookmarks;
+    if (features.bookmarks) saved.style.removeProperty('display');
+    else saved.style.setProperty('display', 'none', 'important');
     for (const [name, input] of inputs) {
       input.checked = Boolean(features[name]);
       input.disabled = false;
@@ -807,14 +812,33 @@ export function createSettingsMenu(
     }
   }
 
+  function position() {
+    if (disposed || menuHost.hidden) return;
+    const anchor = host.getBoundingClientRect();
+    // innerWidth includes the browser scrollbar. The usable viewport does not.
+    const viewport = document.documentElement.clientWidth || document.defaultView?.innerWidth || 1200;
+    const origin = menuHost.getBoundingClientRect();
+    // Insets belong to menuHost's padding box, not the outer navigation LI.
+    const scale = menuHost.offsetWidth > 0 && origin.width > 0 ? origin.width / menuHost.offsetWidth : 1;
+    const menu = activeView === 'betterquest' ? bqMenu : questMenu;
+    menu.style.maxWidth = `${Math.max(0, (viewport - 20) / scale)}px`;
+    // offsetWidth is unaffected by the opening scale animation.
+    const width = (menu.offsetWidth || Math.min(activeView === 'betterquest' ? 330 : 250, viewport / scale - 20)) * scale;
+    // The toolbar's right edge stays put when its leftmost bookmark button is
+    // hidden. Use that same anchor in both states, with a small left inset.
+    const rightEdge = Math.min(anchor.right, viewport - 10);
+    const desired = rightEdge - width - (activeView === 'betterquest' ? 16 * scale : 0);
+    const left = Math.max(10, Math.min(desired, viewport - width - 10));
+    menu.style.left = `${(left - origin.left) / scale}px`;
+    menu.style.right = 'auto';
+    menu.style.transformOrigin = 'top right';
+  }
+
   function open(view: MenuView = 'betterquest') {
     if (disposed) return;
     activeView = view;
     cancelHoverClose();
     menuHost.hidden = false;
-
-    const hostRect = host.getBoundingClientRect();
-    const winWidth = document.defaultView?.innerWidth || 1200;
 
     if (view === 'betterquest') {
       bqMenu.hidden = false;
@@ -826,15 +850,6 @@ export function createSettingsMenu(
         questTrigger.classList.remove('is-open');
       }
 
-      if (hostRect.width > 0 && hostRect.left + 330 > winWidth - 16) {
-        bqMenu.style.left = 'auto';
-        bqMenu.style.right = '0';
-        bqMenu.style.transformOrigin = 'top right';
-      } else if (hostRect.width > 0) {
-        bqMenu.style.left = '0';
-        bqMenu.style.right = 'auto';
-        bqMenu.style.transformOrigin = 'top left';
-      }
     } else {
       bqMenu.hidden = true;
       questMenu.hidden = false;
@@ -845,17 +860,9 @@ export function createSettingsMenu(
         questTrigger.classList.add('is-open');
       }
 
-      if (hostRect.width > 0 && hostRect.right - 250 < 16) {
-        questMenu.style.left = '0';
-        questMenu.style.right = 'auto';
-        questMenu.style.transformOrigin = 'top left';
-      } else if (hostRect.width > 0) {
-        questMenu.style.left = 'auto';
-        questMenu.style.right = '0';
-        questMenu.style.transformOrigin = 'top right';
-      }
     }
 
+    position();
     status.textContent = 'Loading preferences…';
     paintQuestLinks();
     darkLabel.hidden = !actions.darkAvailable();
@@ -922,6 +929,11 @@ export function createSettingsMenu(
   });
 
   media?.addEventListener('change', paint);
+  const Resize = document.defaultView?.ResizeObserver;
+  const anchorObserver = Resize ? new Resize(position) : undefined;
+  anchorObserver?.observe(host);
+  anchorObserver?.observe(document.documentElement);
+  document.defaultView?.addEventListener('resize', position);
   paintQuestLinks();
 
   return {
@@ -935,6 +947,7 @@ export function createSettingsMenu(
     },
     open,
     close,
+    position,
     dispose() {
       disposed = true;
       generation++;
@@ -943,6 +956,8 @@ export function createSettingsMenu(
       stop = undefined;
       document.removeEventListener('pointerdown', outside);
       media?.removeEventListener('change', paint);
+      anchorObserver?.disconnect();
+      document.defaultView?.removeEventListener('resize', position);
       menuHost.remove();
     },
   };

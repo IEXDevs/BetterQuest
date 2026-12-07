@@ -4,6 +4,33 @@ import { JSDOM } from 'jsdom';
 
 const textRun = (text: string, top: number, left = 55) => ({ text, page: 1, left, top, width: 12, height: 12 });
 
+test('retained correct choice feedback ignores clicks while unfinished questions remain selectable', async () => {
+  const { createInteractivePdfViewer } = await import('../src/features/assessment/pdf-viewer');
+  const dom = new JSDOM('<div></div>', { url: 'https://quest.cns.utexas.edu/student/instances/show' });
+  const choices: number[] = [];
+  const viewer = createInteractivePdfViewer(dom.window.document.querySelector('div')!, {
+    url: '/student/images/problem_pdf?instance=courseuserassignment_1',
+    optionMaximums: new Map([[1, 2], [2, 2]]), onChoose: q => choices.push(q),
+    openDocument: async () => ({ pageCount: 1, destroy() {}, async renderPage() {
+      return { width: 600, height: 800, runs: [textRun('001', 50), textRun('1.', 100), textRun('2.', 150), textRun('002', 300), textRun('1.', 350), textRun('2.', 400)] };
+    } }),
+  });
+  try {
+    assert.equal(await viewer.ready, true);
+    viewer.setAnsweredQuestions(new Set([1]));
+    viewer.celebrate(1, '1', true);
+    const shadow = viewer.element.shadowRoot!;
+    const correct = shadow.querySelector<HTMLButtonElement>('.option-hit.is-correct')!;
+    assert.equal(correct.hidden, false);
+    correct.click();
+    shadow.querySelector<HTMLButtonElement>('.option-hit[data-question="1"][data-option="2"]')!
+      .dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    assert.deepEqual(choices, []);
+    shadow.querySelector<HTMLButtonElement>('.option-hit[data-question="2"]')!.click();
+    assert.deepEqual(choices, [2]);
+  } finally { viewer.dispose(); dom.window.close(); }
+});
+
 test('interactive PDF viewer turns mapped answer rows into wide explicit-choice controls', async () => {
   const module = await import('../src/features/assessment/pdf-viewer').catch(() => null);
   assert.ok(module, 'interactive PDF viewer module must exist');
@@ -302,12 +329,12 @@ test('interactive PDF marks wrong answers and celebrates correct ones', async ()
     viewer.celebrate(1, '1', true);
     const boxes = viewer.element.shadowRoot!.querySelectorAll<HTMLElement>('.option-hit[data-question="1"]');
     const visible = viewer.element.shadowRoot!.querySelectorAll<HTMLElement>('.option-hit[data-question="1"]:not([hidden])');
-    assert.equal(visible.length, 1, 'Other options disappear once answered correctly');
+    assert.equal(visible.length, 3, 'All printed options remain visible for review after a correct answer');
     assert.ok(boxes[0].classList.contains('is-correct'), 'Correct answer is highlighted green');
     assert.ok(!boxes[0].classList.contains('is-wrong'));
     const party = dom.window.document.body.querySelector<HTMLElement>('.bq-celebration');
     assert.equal(party, null, 'Default feedback stays on the question without a full-screen overlay');
-    assert.match(viewer.element.shadowRoot!.querySelector('.meta')!.textContent!, /1 answer choice/, 'Kept correct answer stays counted');
+    assert.match(viewer.element.shadowRoot!.querySelector('.meta')!.textContent!, /All questions completed/, 'Review markers are not counted as unanswered choices');
   } finally {
     viewer.dispose();
     dom.window.close();
@@ -339,9 +366,9 @@ test('a fresh verdict reveals a suppressed answer box and still celebrates', asy
     assert.ok(boxes.every(box => box.hidden), 'Answered questions start suppressed');
     const target = viewer.element.shadowRoot!.querySelector<HTMLElement>('.option-hit[data-option="2"]')!;
 
-    // Plain load of an old correct answer: stays hidden, no celebration replay.
+    // Reload restores an old correct answer without replaying celebration.
     viewer.celebrate(1, '2', false);
-    assert.ok(target.hidden, 'Historical answers stay suppressed');
+    assert.ok(!target.hidden, 'Historical correct answers remain visible for review');
     assert.equal(dom.window.document.body.querySelector('.bq-celebration'), null, 'No celebration replay on load');
 
     // Fresh verdict: the box comes back and the screen lights up green.
@@ -1192,7 +1219,7 @@ test('interactive PDF viewer mounts compact circular badges directly on option n
     assert.match(css, /\.option-hit\{[^}]*background:transparent/, 'row-sized hit areas stay invisible instead of covering answer content');
     assert.match(css, /\.option-hit-face\{[^}]*border-radius:999px/, 'visible marker remains a compact rounded badge');
     assert.match(css, /\.option-hit-digit\{font-size:72cqh/, 'badge digits scale with their PDF-sized marker');
-    assert.match(css, /\.option-hit-digit\{[^}]*transform:translate\(\.04em,-\.05em\)/, 'badge digits use optical centering inside their pills');
+    assert.doesNotMatch(css, /\.option-hit-digit\{[^}]*transform:translate/, 'badge digits stay grid-centered without an extra positional offset');
     assert.doesNotMatch(css, /width:calc\(40px \* var\(--bq-pdf-zoom, 1\)\)!important/, 'badges no longer use a fixed oversized box');
   } finally {
     viewer.dispose();

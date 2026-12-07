@@ -18,6 +18,11 @@ export interface InteractivePdfDocument {
 
 export type OpenInteractivePdf = (url: string, signal: AbortSignal) => Promise<InteractivePdfDocument>;
 
+export interface CorrectPdfAnswer {
+  value: string;
+  kind: 'choice' | 'numeric' | 'free' | 'unknown';
+}
+
 export interface InteractivePdfOptions {
   url: string;
   optionMaximums: ReadonlyMap<number, number>;
@@ -26,6 +31,7 @@ export interface InteractivePdfOptions {
   onNumericInput?: (questionNumber: number, value: string) => boolean;
   onNumericSubmit?: (questionNumber: number, value: string) => boolean;
   answeredQuestions?: ReadonlySet<number>;
+  correctAnswers?: ReadonlyMap<number, CorrectPdfAnswer>;
   onChoose: (questionNumber: number, optionValue: number) => void;
   onSubmit?: (questionNumber: number) => boolean;
   onPoints?: (points: ReadonlyMap<number, number>) => void;
@@ -249,7 +255,10 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
   const style = document.createElement('style');
   style.textContent = `
     ${NUMERIC_RESPONSE_STYLES}
-    .pdf-numeric-response{position:absolute;z-index:3;background:var(--bq-surface,#fff);border-radius:5px;padding:calc(4px * var(--bq-pdf-zoom,1))}
+    /* Answer overlays follow the paper toggle, independently of Quest's theme. */
+    .pdf-numeric-response{--bq-surface:#fff;--bq-raised:#f1f5f9;--bq-text:#18253a;--bq-border:#cbd5e1;--bq-muted:#64748b;--bq-accent:#4f46e5;color-scheme:light;position:absolute;z-index:3;background:var(--bq-surface);border-radius:5px;padding:calc(4px * var(--bq-pdf-zoom,1))}
+    :host([data-dark-pages="true"]) .pdf-numeric-response{--bq-surface:#18253a;--bq-raised:#26384f;--bq-text:#e2e8f0;--bq-border:#53677f;--bq-muted:#a5b5c8;--bq-accent:#a5b4fc;color-scheme:dark}
+    .pdf-numeric-response input::placeholder{color:var(--bq-muted);opacity:1}
     .pdf-numeric-response input,.pdf-numeric-response button{min-height:0;height:100%;padding:calc(6px * var(--bq-pdf-zoom,1)) calc(8px * var(--bq-pdf-zoom,1));font-size:clamp(12px,calc(14px * var(--bq-pdf-zoom,1)),20px)}
     .pdf-numeric-response button[data-valid="true"]{background:linear-gradient(135deg,#16a34a,#15803d);border-color:#15803d;color:#fff}
 
@@ -374,7 +383,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
       pointer-events:none;
       transition:background .15s ease,border-color .15s ease,box-shadow .15s ease,color .15s ease;
     }
-    .option-hit-digit{font-size:72cqh;line-height:1;transform:translate(.04em,-.05em)}
+    .option-hit-digit{font-size:72cqh;line-height:1;font-variant-numeric:tabular-nums}
     .option-hit:focus-visible{outline:none}
     .option-hit:focus-visible .option-hit-face{outline:2px solid #2563eb;outline-offset:2px}
     :host([data-dark-pages="true"]) .option-hit-face{
@@ -631,6 +640,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
   // reads Quest's lazily-rendered response table, so it is kept mutable.
   let optionMaximums = new Map<number, number>(options.optionMaximums);
   let numericResponses = new Map(options.numericResponses || []);
+  let correctAnswers = new Map(options.correctAnswers || []);
   let freeResponses = new Map(options.freeResponses || []);
   const numericInputs = new Map<number, ReturnType<typeof createNumericResponse>>();
   let pdfRuns: PdfTextRun[] = [];
@@ -896,6 +906,22 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
         for (const { root: pageRoot } of pageElements.values()) {
           pageRoot.querySelectorAll('.question-anchor, .option-hit, .pdf-numeric-response').forEach(node => node.remove());
         }
+        // Submitted values alone cannot tell us whether "3" was an FRQ or a
+        // choice. Recover actual choice sequences from the PDF, never attempts.
+        const reviewQuestions = new Map([...correctAnswers].filter(([, answer]) => answer.kind === 'unknown').map(([q]) => [q, 1]));
+        const observedTargets = mapPdfOptionLabels(pdfRuns, reviewQuestions, true);
+        const reviewCounts = new Map<number, number>();
+        for (const target of observedTargets) reviewCounts.set(target.questionNumber, Math.max(reviewCounts.get(target.questionNumber) || 0, target.optionValue));
+        const reviewNumbers = new Map<number, NumericResponse>();
+        for (const [q, answer] of correctAnswers) {
+          const count = reviewCounts.get(q);
+          if (answer.kind === 'unknown' && count && /^[1-9]$/.test(answer.value) && Number(answer.value) <= count) {
+            optionMaximums.set(q, count);
+          } else if (answer.kind === 'numeric' || (answer.kind === 'unknown' && !count && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(answer.value))) {
+            optionMaximums.set(q, 0);
+            if (!numericResponses.has(q)) reviewNumbers.set(q, { value: answer.value, placeholder: '', title: 'Correct answer', maxLength: -1, disabled: true });
+          }
+        }
         const targets = mapPdfOptionLabels(pdfRuns, optionMaximums);
         if (isBetterQuestDebug(document)) {
           const found = new Map<number, number>();
@@ -976,7 +1002,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
           }
         }
 
-        for (const [question, response] of numericResponses) {
+        for (const [question, response] of new Map([...numericResponses, ...reviewNumbers])) {
           const area = numericResponsePlacement(pdfRuns, question, pageElements);
           if (!area) continue;
           const page = pageElements.get(area.page)!;
@@ -989,7 +1015,9 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
           numeric.element.classList.add('pdf-numeric-response');
           numeric.element.style.left = `${area.left}%`; numeric.element.style.top = `${area.top}%`;
           numeric.element.style.width = `${area.width}%`; numeric.element.style.height = `${area.height}%`;
-          numeric.element.hidden = currentAnswered.has(question);
+          numeric.element.hidden = currentAnswered.has(question) && !keptCorrect.has(question) && !correctAnswers.has(question);
+          if (correctAnswers.has(question)) numeric.setCorrect(correctAnswers.get(question)!.value);
+          else if (keptCorrect.has(question)) numeric.setCorrect(response.value);
           page.root.append(numeric.element); numericInputs.set(question, numeric);
         }
 
@@ -1182,7 +1210,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
           // Never invent clickable choices for PDF headers the response table did
           // not list — that is how finished homeworks kept showing 70+ options.
           if (!optionMaximums.has(target.questionNumber)) continue;
-          if (currentAnswered.has(target.questionNumber)) {
+          if (currentAnswered.has(target.questionNumber) && !correctAnswers.has(target.questionNumber)) {
             // If a user has already answered a question do not show the option to choose answers for that
             continue;
           }
@@ -1190,6 +1218,9 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
           const area = hitArea(target, targets, page.runs, page.width, page.height);
           const button = document.createElement('button'); button.type = 'button'; button.className = 'option-hit';
           button.dataset.question = String(target.questionNumber); button.dataset.option = String(target.optionValue);
+          const correct = correctAnswers.get(target.questionNumber);
+          if (correct?.value === String(target.optionValue)) button.classList.add('is-correct');
+          if (correct) button.setAttribute('aria-disabled', 'true');
           const textClean = clean(target.text);
           const match = textClean.match(/^([1-9]|[a-iA-I])(?:\.|\)|\s|$)/);
           const label = match ? match[1].toUpperCase() : String(target.optionValue);
@@ -1201,6 +1232,10 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
           face.append(digit);
           button.append(face);
           button.setAttribute('aria-label', `Select option ${target.optionValue} for question ${target.questionNumber}`); button.setAttribute('aria-pressed', 'false');
+          if (correct?.value === String(target.optionValue)) {
+            button.setAttribute('aria-label', `Question ${target.questionNumber}: option ${target.optionValue} is correct`);
+            button.setAttribute('aria-pressed', 'true');
+          }
           button.style.left = `${area.left}%`; button.style.top = `${area.top}%`; button.style.width = `${area.width}%`; button.style.height = `${area.height}%`;
           const areaLeft = area.left * page.width / 100;
           const areaTop = area.top * page.height / 100;
@@ -1213,6 +1248,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
           face.style.height = `${(visual.height / areaHeight) * 100}%`;
           button.addEventListener('click', (event) => {
             event.stopPropagation();
+            if (disposed || currentAnswered.has(target.questionNumber) || keptCorrect.has(target.questionNumber)) return;
             options.onChoose(target.questionNumber, target.optionValue);
           });
           page.root.append(button);
@@ -1241,8 +1277,8 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
   const keptCorrect = new Set<number>();
 
   function refreshMeta() {
-    const activeHits = shadow.querySelectorAll<HTMLButtonElement>('.option-hit:not([hidden])');
-    const numericPending = [...numericResponses.keys()].filter(question => !currentAnswered.has(question));
+    const activeHits = [...shadow.querySelectorAll<HTMLButtonElement>('.option-hit:not([hidden])')].filter(hit => !currentAnswered.has(Number(hit.dataset.question)) && !keptCorrect.has(Number(hit.dataset.question)) && !correctAnswers.has(Number(hit.dataset.question)));
+    const numericPending = [...numericResponses.keys()].filter(question => !currentAnswered.has(question) && !keptCorrect.has(question) && !correctAnswers.has(question));
     const freePending = [...freeResponses.keys()].filter(question => !currentAnswered.has(question));
     const pageLabel = `${pageElements.size} ${pageElements.size === 1 ? 'page' : 'pages'}`;
     const segments: string[] = [];
@@ -1362,6 +1398,17 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
       if (verdict === 'wrong') flashScreen(screenLayerHost());
     },
     celebrate(questionNumber: number, optionValue: string, party: boolean) {
+      const numeric = numericInputs.get(questionNumber);
+      if (numeric && numericResponses.has(questionNumber)) {
+        keptCorrect.add(questionNumber);
+        numeric.element.hidden = false;
+        numeric.setCorrect(optionValue);
+        const response = numericResponses.get(questionNumber)!;
+        numericResponses.set(questionNumber, { ...response, value: optionValue });
+        if (party) celebrateScreen(screenLayerHost());
+        refreshMeta();
+        return;
+      }
       if (freeResponses.has(questionNumber)) {
         if (party) celebrateScreen(screenLayerHost());
         const confirm = submitButtons.get(questionNumber);
@@ -1373,13 +1420,13 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
       const boxes = [...shadow.querySelectorAll<HTMLElement>(`.option-hit[data-question="${questionNumber}"]`)];
       const target = boxes.find(box => box.dataset.option === optionValue);
       if (!target) return;
-      // A fresh verdict (party) always shows its box even if Quest's reflection
-      // already marked the question answered; only historic answers stay hidden.
-      if (target.hidden && !party) return;
+      // Verified correct answers stay visible for review. Only a fresh result
+      // triggers celebration; reloading must restore the same static feedback.
       keptCorrect.add(questionNumber);
       target.hidden = false;
       for (const box of boxes) {
-        if (box !== target) box.hidden = true;
+        box.hidden = false;
+        box.setAttribute('aria-disabled', 'true');
       }
       target.classList.remove('is-wrong');
       target.classList.add('is-correct');
@@ -1405,7 +1452,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
     setAnsweredQuestions(answered: ReadonlySet<number>) {
       if (disposed) return;
       currentAnswered = new Set(answered);
-      for (const [question, input] of numericInputs) input.element.hidden = currentAnswered.has(question);
+      for (const [question, input] of numericInputs) input.element.hidden = currentAnswered.has(question) && !keptCorrect.has(question) && !correctAnswers.has(question);
       if (isBetterQuestDebug(element.ownerDocument)) {
         const list = [...currentAnswered].sort((a, b) => a - b);
         console.info(`[BetterQuest debug] PDF treats these questions as completed (boxes hidden): ${list.length ? list.join(', ') : '(none)'}`);
@@ -1414,7 +1461,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
         const q = Number(button.dataset.question);
         // Hide, never delete: a half-rendered row during Quest's reseed can
         // misread as answered, and the boxes must come back afterwards.
-        button.hidden = currentAnswered.has(q) && !keptCorrect.has(q);
+        button.hidden = currentAnswered.has(q) && !keptCorrect.has(q) && !correctAnswers.has(q);
       }
       for (const [qNum, btn] of submitButtons.entries()) {
         if (currentAnswered.has(qNum)) {
@@ -1443,10 +1490,16 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
       paintChoices();
       for (const button of shadow.querySelectorAll<HTMLButtonElement>('.option-hit')) {
         const q = Number(button.dataset.question);
-        button.hidden = currentAnswered.has(q) && !keptCorrect.has(q);
+        button.hidden = currentAnswered.has(q) && !keptCorrect.has(q) && !correctAnswers.has(q);
       }
       refreshMeta();
       return true;
+    },
+    setCorrectAnswers(next: ReadonlyMap<number, CorrectPdfAnswer>) {
+      if (disposed) return;
+      if (correctAnswers.size === next.size && [...next].every(([q, answer]) => correctAnswers.get(q)?.value === answer.value && correctAnswers.get(q)?.kind === answer.kind)) return;
+      correctAnswers = new Map(next);
+      if (pdfRuns.length) paintChoices();
     },
     setNumericValue(questionNumber: number, value: string) {
       if (disposed) return;
@@ -1553,6 +1606,7 @@ export function createInteractivePdfViewer(container: HTMLElement, options: Inte
       paintChoices = () => {};
       optionMaximums.clear(); currentAnswered.clear(); keptCorrect.clear();
       numericInputs.clear(); numericResponses.clear();
+      correctAnswers.clear();
       freeResponses.clear();
       for (const page of pageElements.values()) {
         const canvas = page.root.querySelector('canvas');

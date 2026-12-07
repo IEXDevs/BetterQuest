@@ -10,7 +10,7 @@ import { streakCreditSettled } from '../streak/pending-credit';
 function canonical(value: string) { const url = new URL(value); url.hash = ''; url.searchParams.sort(); return url.href; }
 
 /** Only assignment IDs observed on the exact current course URL count as coverage. */
-export function homepageOverview(courses: Course[], cache: LocalState['cache'], overrides: CompletionOverrides = {}, streak?: LocalState['streak']) {
+export function homepageOverview(courses: Course[], cache: LocalState['cache'], overrides: CompletionOverrides = {}, streak?: LocalState['streak'], now = Date.now()) {
   const summaries = courses.map(course => {
     const courseAssignments = cache.assignments.filter(a => a.courseId === course.id);
     const page = cache.pages
@@ -27,7 +27,11 @@ export function homepageOverview(courses: Course[], cache: LocalState['cache'], 
     const assignments = ids.size > 0
       ? courseAssignments.filter(a => ids.has(a.id))
       : courseAssignments;
-    return { course, scanned, assignments, observedAt: scanned ? (page?.observedAt || null) : null };
+    const observedAt = scanned ? (page?.observedAt || null) : null;
+    const observed = observedAt ? Date.parse(observedAt) : NaN;
+    const stale = !scanned || !Number.isFinite(observed) || observed > now || now - observed >= 5 * 60_000 ||
+      Boolean(cache.refreshRequestedAt && Date.parse(cache.refreshRequestedAt) > observed);
+    return { course, scanned, stale, assignments, observedAt };
   });
   const assignments = summaries.flatMap(summary => summary.assignments);
   const completed = assignments.filter(a => assignmentIsCompleted(a, overrides)).length;
@@ -101,7 +105,7 @@ export function createHomepageOverview(root: Element, run: Execute = execute, su
   function pendingSyncTargets(): CourseSyncTarget[] {
     if (!cache) return [];
     const data = homepageOverview(courses, cache, overrides);
-    const unscannedIds = new Set(data.summaries.filter(item => !item.scanned).map(item => item.course.id));
+    const unscannedIds = new Set(data.summaries.filter(item => item.stale).map(item => item.course.id));
     return syncTargetsFromCourses(courses).filter(course =>
       unscannedIds.has(course.id) && !autoSyncAttempted.has(course.id));
   }
@@ -148,10 +152,11 @@ export function createHomepageOverview(root: Element, run: Execute = execute, su
     streakPill.update(streak, undefined, { assignments: cache.assignments, completionOverrides: overrides });
     const data = homepageOverview(courses, cache, overrides); content.className = ''; content.replaceChildren();
     const coverage = document.createElement('p'); coverage.className = 'coverage';
-    coverage.textContent = `${data.observed} of ${courses.length} courses synced`;
-    const unscanned = data.summaries.filter(item => !item.scanned).length;
+    const stale = data.summaries.filter(item => item.stale).length;
+    const staleCourseIds = new Set(data.summaries.filter(item => item.stale).map(item => item.course.id));
+    coverage.textContent = `${data.summaries.filter(item => !item.stale).length} of ${courses.length} courses up to date`;
     const label = document.createElement('div'); label.className = 'progress-label';
-    const progressText = document.createElement('span'); progressText.textContent = `${data.completed} of ${data.total} assignments completed`;
+    const progressText = document.createElement('span'); progressText.textContent = `${data.completed} of ${data.total} assignments completed${stale ? ' · Last saved progress' : ''}`;
     const percent = document.createElement('span'); percent.textContent = data.total ? `${Math.round(data.completed / data.total * 100)}% complete` : 'No assignments yet';
     label.append(progressText, percent);
     const progress = document.createElement('div'); progress.className = 'meter';
@@ -166,7 +171,7 @@ export function createHomepageOverview(root: Element, run: Execute = execute, su
     progress.append(progressFill);
     const caption = document.createElement('p'); caption.className = 'caption';
     if (syncLabel) caption.textContent = syncLabel;
-    else if (unscanned) caption.textContent = 'Loading assignments from your courses…' + (data.unknown ? ` (${data.unknown} statuses unknown)` : '');
+    else if (stale) caption.textContent = 'Assignment status may have changed. Updating your courses…';
     else caption.textContent = data.unknown ? `${data.unknown} statuses unknown` : '';
     if (!caption.textContent) caption.hidden = true;
     const grid = document.createElement('div'); grid.className = 'grid';
@@ -175,9 +180,10 @@ export function createHomepageOverview(root: Element, run: Execute = execute, su
     for (const assignment of data.pending.slice(0, limit)) {
       const row = document.createElement('li'); row.className = 'assignment';
       const info = document.createElement('div'); const link = document.createElement('a'); link.href = assignment.url; link.textContent = assignment.title;
-      const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = `${courses.find(c => c.id === assignment.courseId)?.title || ''} · ${completionText(assignment, overrides)}`;
+      const needsRefresh = staleCourseIds.has(assignment.courseId);
+      const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = `${courses.find(c => c.id === assignment.courseId)?.title || ''} · ${needsRefresh ? 'Completion needs checking' : completionText(assignment, overrides)}`;
       info.append(link, meta); const due = displayDeadline(assignment, Date.now(), overrides);
-      const date = document.createElement('div'); date.className = 'due' + (due.overdue ? ' overdue' : ''); date.textContent = (due.overdue ? 'Overdue · ' : '') + due.date;
+      const date = document.createElement('div'); date.className = 'due' + (due.overdue && !needsRefresh ? ' overdue' : ''); date.textContent = (due.overdue ? needsRefresh ? 'Past deadline · Verify status · ' : 'Overdue · ' : '') + due.date;
       const time = document.createElement('small'); time.textContent = due.time; date.append(time);
       const actions = document.createElement('div'); actions.className = 'assignment-actions';
       const markBtn = document.createElement('button');
@@ -248,7 +254,7 @@ export function createHomepageOverview(root: Element, run: Execute = execute, su
     if (!data.pending.length) {
       const empty = document.createElement('p');
       empty.className = 'empty';
-      empty.textContent = data.observed
+      empty.textContent = stale ? 'Updating assignments. Your saved progress may have changed.' : data.observed
         ? 'All caught up! No incomplete assignments.'
         : 'Sync your courses to see upcoming assignments here.';
       upcoming.append(empty);
@@ -258,7 +264,7 @@ export function createHomepageOverview(root: Element, run: Execute = execute, su
     const courseList = document.createElement('ul');
     for (const item of data.summaries) {
       const row = document.createElement('li'); const link = document.createElement('a'); link.className = 'course-title'; link.href = item.course.url; link.textContent = item.course.title;
-      const status = document.createElement('span'); status.className = 'meta' + (!item.scanned ? ' unscanned' : '');
+      const status = document.createElement('span'); status.className = 'meta' + (item.stale ? ' unscanned' : '');
       const courseTotal = item.assignments.length;
       const courseCompleted = item.assignments.filter(a => assignmentIsCompleted(a, overrides)).length;
       const coursePending = item.assignments.filter(a => !assignmentIsCompleted(a, overrides) && a.completion !== 'unknown').length;
@@ -290,6 +296,10 @@ export function createHomepageOverview(root: Element, run: Execute = execute, su
           void autoSyncPending();
         };
         row.append(link, status);
+      }
+      if (item.stale && item.scanned) {
+        status.textContent += ' · Needs updating';
+        status.onclick = () => { autoSyncAttempted.delete(item.course.id); void autoSyncPending(); };
       }
       courseList.append(row);
     }

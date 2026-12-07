@@ -4,6 +4,37 @@ import { JSDOM } from 'jsdom';
 import { startPageFeatures } from '../src/content/features';
 import { createPdfAssessmentWorkspace, isSlideSubmitRevealed } from '../src/features/assessment/workspace';
 import { createSettingsMenu } from '../src/features/settings/menu';
+
+test('settings menu stays within the viewport when hiding a toolbar icon moves its anchor', () => {
+  const dom = new JSDOM('<nav><div id="host"><button>BetterQuest</button></div></nav>', { url: 'https://quest.cns.utexas.edu/student/courses', pretendToBeVisual: true });
+  const host = dom.window.document.querySelector<HTMLElement>('#host')!;
+  const trigger = host.querySelector('button')!;
+  Object.defineProperty(dom.window, 'innerWidth', { configurable: true, value: 600 });
+  Object.defineProperty(dom.window.document.documentElement, 'clientWidth', { configurable: true, value: 585 });
+  let left = 200;
+  host.getBoundingClientRect = () => new dom.window.DOMRect(left, 0, 600 - left, 42);
+  const f = store();
+  const menu = createSettingsMenu(host, trigger, f.run, f.subscribe);
+  const menuHost = host.querySelector('span')!;
+  menuHost.getBoundingClientRect = () => new dom.window.DOMRect(left + 12, 42, 600 - left - 12, 0);
+  try {
+    menu.open();
+    const panel = host.querySelector('span')!.shadowRoot!.querySelector<HTMLElement>('.bq-menu')!;
+    const initialLeft = left + 12 + parseFloat(panel.style.left);
+    assert.equal(initialLeft + 330, 559, 'panel is inset left of the usable right edge');
+    left = 380; // Toolbar shrinks when the Saved Questions button disappears.
+    menu.position();
+    assert.equal(left + 12 + parseFloat(panel.style.left), initialLeft, 'hiding the icon must not move the panel');
+    left = 200;
+    menu.position();
+    assert.equal(left + 12 + parseFloat(panel.style.left), initialLeft, 'enabling bookmarks keeps exactly the same position');
+    Object.defineProperty(dom.window, 'innerWidth', { configurable: true, value: 300 });
+    Object.defineProperty(dom.window.document.documentElement, 'clientWidth', { configurable: true, value: 285 });
+    left = 180;
+    menu.position();
+    assert.equal(left + 12 + parseFloat(panel.style.left), 10, 'narrow viewports keep a visible left gutter');
+  } finally { menu.dispose(); dom.window.close(); }
+});
 import { LocalRepository } from '../src/storage/repository';
 import { createQuestTheme } from '../src/features/theme/quest';
 import { detectPageCategory, QUEST_DARK_STYLES } from '../src/adapters/quest/theme';
@@ -170,7 +201,8 @@ test('PDF assessment workspace synchronizes answer chips with native controls wi
     assert.match(host.shadowRoot!.querySelector('.points')!.textContent!, /40 \/ 200 \(20%\)/);
     assert.equal(host.shadowRoot!.querySelector('.class-avg')!.textContent, 'Not available');
     assert.equal(host.shadowRoot!.querySelector('.std-dev')!.textContent, 'Not available');
-    assert.equal(dom.window.document.querySelector('#target')?.getAttribute('data-betterquest-pdf-mode'), 'betterquest');
+    // Outside the extension there is no replacement viewer, so the native PDF stays.
+    assert.equal(dom.window.document.querySelector('#target')?.getAttribute('data-betterquest-pdf-mode'), 'basic');
 
     const first = host.shadowRoot!.querySelector<HTMLElement>('[data-question-id="cuaip_1"]')!;
     assert.ok(first.querySelector('.question-bottom'), 'Choices and submit must be wrapped in question-bottom for 2-column layout');
@@ -1704,7 +1736,7 @@ test('course details facelift integrates with startPageFeatures on course show p
   }
 });
 
-test('readAssessmentResponses parses all questions with full choice lists from completed Quest responses', async () => {
+test('readAssessmentResponses parses all completed Quest responses without inventing choice lists', async () => {
   const fs = await import('node:fs/promises');
   const html = await fs.readFile(new URL('./fixtures/quest-responses.html', import.meta.url), 'utf-8');
   const dom = new JSDOM(`<body>${html}</body>`);
@@ -1715,8 +1747,10 @@ test('readAssessmentResponses parses all questions with full choice lists from c
   for (let i = 0; i < 12; i++) {
     const b = bindings[i];
     assert.equal(b.number, String(i + 1));
-    assert.ok(b.options.length >= 4, `Question ${i + 1} must have complete choice options`);
     assert.ok(b.select.value, `Question ${i + 1} must preserve submitted value`);
+    // A submitted digit alone could be a choice or a number; the PDF supplies the real choice list.
+    assert.equal(b.optionsVerified, false, `Question ${i + 1} has no verified choice list`);
+    assert.ok(b.options.every(option => option.value === b.select.value), `Question ${i + 1} must not invent choices`);
   }
 });
 
@@ -1741,9 +1775,10 @@ test('a half-rendered response row is kept but not reported answered', () => {
   // half-rendered has no answer control, no value, no attempts and no status.
   // It must not be reported as answered (that hides the option boxes for a live
   // question), but it must stay in the list so its choices are still mapped —
-  // dropping it would leave the whole PDF without clickable boxes.
+  // dropping it would leave the whole PDF without clickable boxes. Its choice
+  // list comes from the last complete render of the same row.
   const dom = new JSDOM(`<table id="instance-table-courseuserassignment_1"><tbody>
-    <tr data-id="cuaip_1"><td>1.</td><td class="input"></td>
+    <tr data-id="cuaip_1"><td>1.</td><td><select aria-label="Select your response"><option value="">- select -</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></td>
       <td class="status"></td><td class="previous"></td><td class="correct"></td>
       <td><button aria-label="Submit response">Submit</button></td></tr>
     <tr data-id="cuaip_2"><td>2.</td><td><select aria-label="Select your response"><option value="">- select -</option><option value="1">1</option></select></td>
@@ -1751,11 +1786,14 @@ test('a half-rendered response row is kept but not reported answered', () => {
       <td><button aria-label="Submit response">Submit</button></td></tr>
   </tbody></table>`);
   const table = dom.window.document.querySelector('table')!;
+  assert.equal(readAssessmentResponses(table)[0].options.length, 4);
+  table.querySelector('tr[data-id="cuaip_1"] td:nth-child(2)')!.outerHTML = '<td class="input"></td>';
   const bindings = readAssessmentResponses(table);
   assert.equal(bindings.length, 2, 'The half-rendered row must stay so its choices remain mapped');
   assert.equal(bindings[0].number, '1');
   assert.equal(bindings[0].answered, false, 'A row with no value and no evidence must not be reported answered');
-  assert.ok(bindings[0].options.length >= 4, 'The half-rendered row still needs its choice options mapped');
+  assert.equal(bindings[0].options.length, 4, 'The half-rendered row still needs its choice options mapped');
+  assert.equal(bindings[0].optionsVerified, true);
   assert.equal(bindings[1].answered, false);
   dom.window.close();
 });
@@ -1806,8 +1844,11 @@ test('PDF workspace always shows the interactive PDF and never the native frame'
     </tbody></table></div>
   </div></main></body></html>`, { url: 'https://quest.cns.utexas.edu/student/instances/show?instance=courseuserassignment_1', pretendToBeVisual: true });
   prepare(dom);
-  const f = store();
-  const features = startPageFeatures(dom.window.document, dom.window as unknown as Window, f.run, f.subscribe);
+  let viewerElement: HTMLElement | undefined;
+  const features = createPdfAssessmentWorkspace(dom.window.document.querySelector<HTMLElement>('#target')!, { createPdfViewer: (container: HTMLElement) => {
+    viewerElement = dom.window.document.createElement('section'); viewerElement.dataset.betterquest = 'interactive-pdf'; container.append(viewerElement);
+    return { element: viewerElement, ready: Promise.resolve(true), setSelected() {}, dispose() { viewerElement?.remove(); } };
+  } } as unknown as Parameters<typeof createPdfAssessmentWorkspace>[1]);
   try {
     features.reconcile();
     await pause();
@@ -1830,10 +1871,9 @@ test('PDF workspace always shows the interactive PDF and never the native frame'
     assert.equal(iframe.hidden, true, 'Native iframe must stay hidden');
     assert.equal(pres.style.display, 'none');
     assert.equal(iframe.style.display, 'none');
-    if (bqViewer) {
-      assert.equal(bqViewer.hidden, false, 'Interactive viewer must be visible');
-      assert.equal(bqViewer.style.display, 'block');
-    }
+    assert.ok(bqViewer, 'Interactive viewer must be mounted');
+    assert.equal(bqViewer.hidden, false, 'Interactive viewer must be visible');
+    assert.equal(bqViewer.style.display, 'block');
     assert.equal(dom.window.document.querySelector('#target')?.getAttribute('data-betterquest-pdf-mode'), 'betterquest');
   } finally {
     features.dispose();

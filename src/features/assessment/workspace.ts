@@ -8,7 +8,7 @@ import {
   readAssessmentResponses,
   type PdfAssessmentElements,
 } from '../../adapters/quest/assessment';
-import { createInteractivePdfViewer } from './pdf-viewer';
+import { createInteractivePdfViewer, type CorrectPdfAnswer } from './pdf-viewer';
 import { createNumericResponse, NUMERIC_RESPONSE_STYLES, createFreeResponse, type FreeResponse, type NumericResponse } from './numeric-response';
 import { celebrateScreen, flashScreen } from './celebration';
 import { isBetterQuestDebug } from '../../shared/debug';
@@ -530,7 +530,7 @@ function withSlideEnhancementDisabled<T>(presentation: HTMLElement, read: () => 
   finally { if (enhanced) presentation.dataset.betterquestSlide = 'enhanced'; }
 }
 
-export function createPdfAssessmentWorkspace(root: HTMLElement, options: { createPdfViewer?: PdfViewerFactory; run?: Execute | ((command: any) => Promise<any>) } = {}) {
+export function createPdfAssessmentWorkspace(root: HTMLElement, options: { createPdfViewer?: PdfViewerFactory; run?: Execute | ((command: any) => Promise<any>); bookmarksEnabled?: () => boolean } = {}) {
   const document = root.ownerDocument;
   const style = installStyles(document);
   const host = document.createElement('aside'); host.dataset.betterquest = 'assessment-rail';
@@ -761,6 +761,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
   };
   const bookmarkService = new BookmarkService(run);
   let bookmarkedIds = new Set<string>();
+  let bookmarksVisible = options.bookmarksEnabled?.() ?? true;
   let cachedCourse: Course | undefined;
   let cachedAssignment: Assignment | undefined;
   let autoCompletionDispatched = false;
@@ -789,6 +790,9 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
         if (cachedAssignment && (cachedAssignment.completion === 'completed' || state.completionOverrides?.[cachedAssignment.id] === true)) {
           autoCompletionDispatched = true;
         }
+        // The first response render may precede this asynchronous identity read.
+        // Reconcile again so a finished assignment updates its real cache record.
+        if (!disposed) render();
       }
     } catch {
       /* ignore read errors */
@@ -911,6 +915,8 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     suspendedPdfSources.clear();
   }
   function syncPdfVisibility(active: boolean) {
+    // Never hide the original unless there is an actual replacement viewer.
+    active = active && Boolean(pdfViewer);
     if (!active) restoreNativePdfSources();
     if (!root.isConnected) return;
     const elements = findPdfAssessment(document); if (!elements || elements.root !== root) return;
@@ -1018,6 +1024,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
   /** Survive DataTables Scroller dropping rows from the DOM between reconciles. */
   const knownByNumber = new Map<number, ReturnType<typeof readAssessmentResponses>[number]>();
   const knownAnswered = new Set<number>();
+  const knownCorrectAnswers = new Map<number, CorrectPdfAnswer>();
   const numericInputs = new Map<number, ReturnType<typeof createNumericResponse>>();
   const freeInputs = new Map<number, ReturnType<typeof createFreeResponse>>();
 
@@ -1321,6 +1328,19 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     });
   }
 
+  function correctPdfAnswers(bindings: ReturnType<typeof readAssessmentResponses>, table: HTMLTableElement) {
+    for (const binding of bindings) {
+      const q = Number(binding.number);
+      if (binding.answered && binding.select.value && Number.isInteger(q) && readOutcome(table, binding) === 'correct') {
+        knownCorrectAnswers.set(q, { value: binding.select.value, kind: binding.optionsVerified === false ? 'unknown' : binding.kind || 'choice' });
+      } else if (!binding.answered || readOutcome(table, binding) === 'incorrect') {
+        knownCorrectAnswers.delete(q);
+      }
+    }
+    // Scroller can temporarily detach a previously verified row.
+    return new Map(knownCorrectAnswers);
+  }
+
   function computeOptionMaximums(bindings: ReturnType<typeof readAssessmentResponses>): Map<number, number> {
     const optionMaximums = new Map<number, number>();
     const getBindingMax = (binding: (typeof bindings)[number]): number => {
@@ -1341,10 +1361,11 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
 
     for (const binding of bindings) {
       const questionNumber = Number(binding.number);
+      if (binding.optionsVerified === false) continue;
       if (binding.kind === 'free' && Number.isInteger(questionNumber) && questionNumber > 0) { optionMaximums.set(questionNumber, -1); continue; }
       if (binding.kind === 'numeric' && Number.isInteger(questionNumber) && questionNumber > 0) { optionMaximums.set(questionNumber, 0); continue; }
       let maximum = getBindingMax(binding);
-      if (!maximum || maximum <= 1) maximum = fallbackMax;
+      if (!maximum || (maximum <= 1 && binding.optionsVerified !== true)) maximum = fallbackMax;
       if (Number.isInteger(questionNumber) && questionNumber > 0 && maximum > 0 && maximum <= 9) {
         optionMaximums.set(questionNumber, maximum);
       }
@@ -1358,7 +1379,8 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     const availability = availabilitySnapshot(elements, bindings);
     const numericMap = numericResponses(bindings, availability);
     const freeMap = freeResponses(bindings, availability);
-    if (!optionMaximums.size && !numericMap.size && !freeMap.size) return;
+    // Completed rows may contain only submitted values, with no verified
+    // choice definitions. The document must still open for read-only review.
     if (isBetterQuestDebug(root.ownerDocument)) {
       const map = [...optionMaximums.entries()].sort((a, b) => a[0] - b[0]).map(([q, m]) => `Q${q}:${m}`);
       const done = bindings.filter(b => b.answered).map(b => b.number);
@@ -1377,6 +1399,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
       onNumericInput: (questionNumber, value) => writeNumericNative(questionNumber, value),
       onNumericSubmit: (questionNumber, value) => writeNumericNative(questionNumber, value, true) && submitNative(questionNumber),
       answeredQuestions,
+      correctAnswers: correctPdfAnswers(bindings, elements.table),
       onChoose: (questionNumber, optionValue) => { chooseNative(questionNumber, optionValue); },
       onSubmit: (questionNumber) => submitNative(questionNumber),
       onPoints: (points) => {
@@ -1394,6 +1417,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
         return;
       }
       syncPdfVisibility(pdfViewerReady !== false);
+      scheduleFitWorkspace();
       // Re-apply after the async paint: a finished homework must not keep
       // option boxes that were mapped before every response row was known, and
       // the map may have grown while the pages were still rendering.
@@ -1660,14 +1684,14 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
       syncResizeGrip();
       return;
     }
-    // Size the reading row itself, not the outer grid that also contains
-    // Quest's headers. Cap to the viewport so a ResizeObserver feedback loop
-    // cannot grow the page without bound.
-    const sizingRoot = root.querySelector<HTMLElement>('#pdf-frame') || root;
-    const viewportBottom = view.visualViewport
-      ? view.visualViewport.offsetTop + view.visualViewport.height : view.innerHeight;
-    const fromTop = Math.floor(viewportBottom - sizingRoot.getBoundingClientRect().top - 12);
-    const available = Math.max(WORKSPACE_MIN_HEIGHT, Math.min(fromTop, Math.floor(view.innerHeight - 48)));
+    // The reading row gets a stable viewport-sized workspace. Subtracting its
+    // current top baked the assessment header (and initial scroll position)
+    // into its height: loading while scrolled produced a different size.
+    // Only the persistent navbar consumes reader space; the page header and
+    // footer can sit outside the viewport. This also bounds observer feedback.
+    const viewportHeight = Math.min(view.innerHeight, view.visualViewport?.height ?? view.innerHeight);
+    const navbarHeight = document.querySelector<HTMLElement>('.qh-navbar')?.getBoundingClientRect().height || 0;
+    const available = Math.max(WORKSPACE_MIN_HEIGHT, Math.floor(viewportHeight - navbarHeight - 12));
     const height = `${available}px`;
     if (root.style.getPropertyValue('--bq-pdf-workspace-height') !== height) {
       root.style.setProperty('--bq-pdf-workspace-height', height);
@@ -1681,6 +1705,9 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     fitFrame = view.requestAnimationFrame(() => { fitFrame = undefined; fitWorkspace(); });
   };
   document.defaultView?.addEventListener('resize', fitWorkspace);
+  document.defaultView?.addEventListener('load', scheduleFitWorkspace);
+  document.defaultView?.addEventListener('pageshow', scheduleFitWorkspace);
+  void document.fonts?.ready.then(scheduleFitWorkspace);
   document.defaultView?.visualViewport?.addEventListener('resize', fitWorkspace);
   document.addEventListener('fullscreenchange', scheduleFitWorkspace);
   const WorkspaceResizeObserver = document.defaultView?.ResizeObserver;
@@ -1713,6 +1740,11 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
 
   function render() {
     if (disposed) return;
+    const showBookmarks = options.bookmarksEnabled?.() ?? true;
+    if (showBookmarks !== bookmarksVisible) {
+      bookmarksVisible = showBookmarks;
+      responseSignature = '';
+    }
     const elements = findPdfAssessment(document);
     if (!elements || elements.root !== root) {
       clearWorkspaceEnhancement();
@@ -1741,7 +1773,6 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     document.body.dataset.betterquestPdfMode = 'betterquest';
     if (host.parentElement !== root || host.previousElementSibling !== elements.pdfFrame) elements.pdfFrame.after(host);
     reconcileLeadingGaps(elements.pdfFrame);
-    fitWorkspace();
     elements.responseRoot.dataset.betterquestNativeResponses = 'true';
     hideNativeStatsElements(document, root);
     paintSummary(bindings, elements.tally);
@@ -1760,18 +1791,16 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     }
     // Use the accumulated set — Scroller may only expose a window of rows now.
     pdfViewer?.setAnsweredQuestions?.(new Set(knownAnswered));
+    pdfViewer?.setCorrectAnswers?.(correctPdfAnswers(bindings, elements.table));
 
     // When all questions of the homework are completed, mark the assignment completed in storage:
     const totalQuestions = Math.max(bindings.length, knownByNumber.size);
     const answeredCount = knownAnswered.size;
     const allQuestionsDone = totalQuestions > 0 && (answeredCount >= totalQuestions || (bindings.length > 0 && bindings.every(b => b.answered)));
-    if (allQuestionsDone && !autoCompletionDispatched) {
+    if (allQuestionsDone && !autoCompletionDispatched && cachedAssignment) {
       autoCompletionDispatched = true;
-      const tableSourceId = elements.table.id.match(/^instance-table-(courseuserassignment_\d+)$/)?.[1] || 'current';
-      const { assignment } = getCourseAndAssignment(tableSourceId);
-      if (assignment?.id) {
-        void run({ kind: 'assignment:completion:set', assignmentId: assignment.id, completed: true });
-      }
+      void run({ kind: 'assignment:completion:set', assignmentId: cachedAssignment.id, completed: true })
+        .catch(() => { autoCompletionDispatched = false; });
     }
     if (pendingSubmit) {
       const target = bindings.find(item => Number(item.number) === pendingSubmit!.questionNumber);
@@ -1809,6 +1838,10 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     lastBindings = bindings;
     applyMarks(bindings);
     syncPdfVisibility(pdfViewerReady !== false);
+    // Measure after native responses, statistics, and PDF fallbacks have left
+    // layout, including reconciles whose answer signature has not changed.
+    fitWorkspace();
+    scheduleFitWorkspace();
     // Native presentation changes can trigger refreshes without changing answers.
     // Keep live buttons in place so hover, focus and pointer clicks are not interrupted.
     // Free-response values can be long prose — hash only a prefix so the
@@ -1898,7 +1931,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
       bookmarkBtn.addEventListener('click', async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (bookmarkBtn.disabled) return;
+        if (bookmarkBtn.disabled || options.bookmarksEnabled?.() === false) return;
         bookmarkBtn.disabled = true;
         const currentlySaved = bookmarkBtn.getAttribute('aria-pressed') === 'true';
         try {
@@ -1965,7 +1998,8 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
         const earned = readEarned(elements.table, binding);
         const qn = cardQn;
         const possible = Number.isInteger(qn) ? questionPoints.get(qn) : undefined;
-        topActions.append(pill, bookmarkBtn);
+        topActions.append(pill);
+        if (bookmarksVisible) topActions.append(bookmarkBtn);
         cardTop.append(meta, topActions);
         const cardBottom = document.createElement('div'); cardBottom.className = 'question-bottom';
         cardBottom.append(submittedTag);
@@ -1997,7 +2031,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
           value => writeFreeNative(questionNumber, value),
           value => writeFreeNative(questionNumber, value, true) && submitNative(questionNumber));
         freeInputs.set(questionNumber, free);
-        topActions.append(bookmarkBtn); cardTop.append(meta, topActions);
+        if (bookmarksVisible) topActions.append(bookmarkBtn); cardTop.append(meta, topActions);
         card.append(cardTop, free.element); questions.append(card);
         continue;
       }
@@ -2008,7 +2042,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
           value => writeNumericNative(questionNumber, value),
           value => writeNumericNative(questionNumber, value, true) && submitNative(questionNumber));
         numericInputs.set(questionNumber, numeric);
-        topActions.append(bookmarkBtn); cardTop.append(meta, topActions);
+        if (bookmarksVisible) topActions.append(bookmarkBtn); cardTop.append(meta, topActions);
         card.append(cardTop, numeric.element); questions.append(card);
         continue;
       }
@@ -2025,7 +2059,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
       submit.addEventListener('click', () => {
         submitNative(Number(binding.number));
       });
-      topActions.append(bookmarkBtn);
+      if (bookmarksVisible) topActions.append(bookmarkBtn);
       cardTop.append(meta, topActions);
       const cardBottom = document.createElement('div'); cardBottom.className = 'question-bottom';
       cardBottom.append(choices, submit);
@@ -2056,6 +2090,8 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     clearPendingSubmit();
     removeResizeGrip();
     document.defaultView?.removeEventListener('resize', fitWorkspace);
+    document.defaultView?.removeEventListener('load', scheduleFitWorkspace);
+    document.defaultView?.removeEventListener('pageshow', scheduleFitWorkspace);
     document.defaultView?.visualViewport?.removeEventListener('resize', fitWorkspace);
     document.removeEventListener('fullscreenchange', scheduleFitWorkspace);
     workspaceResizeObserver?.disconnect();
@@ -2096,6 +2132,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     pdfViewer?.dispose(); pdfViewer = undefined; host.remove(); style.remove();
     lastBindings = [];
     knownByNumber.clear(); knownAnswered.clear(); questionPoints.clear();
+    knownCorrectAnswers.clear();
     markedCorrect.clear(); wrongMarks.clear();
   } };
 }
