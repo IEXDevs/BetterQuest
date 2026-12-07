@@ -172,7 +172,7 @@ test('homepage recognizes course scan when page URL differs from homepage link a
     const host = doc.querySelector('[data-betterquest="homepage-overview"]')!;
     const shadow = host.shadowRoot!;
     const coverage = shadow.querySelector('.coverage')!;
-    assert.equal(coverage.textContent, '1 of 1 courses synced');
+    assert.equal(coverage.textContent, '1 of 1 courses up to date');
     const upcomingRow = shadow.querySelector('.assignment');
     assert.ok(upcomingRow, 'Open homework is listed in Upcoming assignments');
     assert.match(upcomingRow.textContent!, /HW 1 - Derivatives/);
