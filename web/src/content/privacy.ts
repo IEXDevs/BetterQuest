@@ -1,4 +1,4 @@
-export const PRIVACY_EFFECTIVE_DATE = 'October 9, 2026';
+export const PRIVACY_EFFECTIVE_DATE = 'December 15, 2026';
 
 export const PRIVACY_NAV = [
   { id: 'extension-data', label: 'Local storage' },
@@ -64,6 +64,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     body: [
       'The extension includes its feature code and does not use an advertising tracker. Quest continues to make the requests needed to operate the page you are using. Diagnostic and aggregate measurement features, when enabled, use IEXDevs services only for the limited purposes below.',
       'Visiting this website sends ordinary requests to our hosting provider. Security and operational logs may include your IP address, browser type, requested path, and request time. We use those logs to deliver, protect, and troubleshoot the site.',
+      'All traffic between your browser, BetterQuest, and IEXDevs services (including the Atomize data platform) is encrypted in transit over HTTPS (TLS 1.3) and protected with HSTS.',
     ],
   },
   {
