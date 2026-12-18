@@ -23,8 +23,18 @@ test('BetterQuest privacy page matches the extension data boundary', async () =>
   const content = await read('web/src/content/privacy.ts');
   const html = await read('web/privacy/index.html');
   const text = `${page}\n${content}`.replace(/\s+/g, ' ');
-
-  assert.match(text, /October 9, 2026/);
+  const effectiveDateMatch = content.match(
+    /export const PRIVACY_EFFECTIVE_DATE = '([^']+)'/,
+  );
+  assert.ok(
+    effectiveDateMatch,
+    'privacy.ts must export PRIVACY_EFFECTIVE_DATE',
+  );
+  const effectiveDate = effectiveDateMatch[1];
+  assert.match(
+    text,
+    new RegExp(effectiveDate.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+  );
   assert.match(text, /betterquest\.local\.v1/);
   assert.match(text, /Chrome storage/i);
   assert.match(text, /quest\.cns\.utexas\.edu/);
