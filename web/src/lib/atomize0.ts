@@ -128,6 +128,9 @@ export function initAtomize0(config: { app: AtomizeAppId; endpoint?: string }): 
 
   // Engagement state
   let currentRoute = window.location.pathname || '/';
+  // Document-load Web Vitals are attributed to the route that actually loaded the page,
+  // not to whatever route the user happens to be on when the beacon flushes.
+  const vitalRoute = currentRoute;
   let currentViewId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}`;
   const sessionStart = Date.now();
   let lastTick = Date.now();
@@ -174,7 +177,10 @@ export function initAtomize0(config: { app: AtomizeAppId; endpoint?: string }): 
         viewId: currentViewId,
         visitorToken,
         route: currentRoute,
-        activeMs: Math.round(type === 'page_leave' ? viewActiveMs : sessionActiveMs),
+        // Session-accumulated active time and per-view active time are distinct:
+        // the worker applies activeMs to sessions and viewActiveMs to page_views.
+        activeMs: Math.round(sessionActiveMs),
+        viewActiveMs: Math.round(viewActiveMs),
         totalMs: Math.round(Date.now() - sessionStart),
         scrollDepth: maxScroll,
         interactions,
@@ -216,6 +222,8 @@ export function initAtomize0(config: { app: AtomizeAppId; endpoint?: string }): 
   }
 
   function trackFeature(input: AtomizeFeatureInput) {
+    // For UTMap route requests: label = origin, secondaryLabel = destination,
+    // mode = travel mode, numValue = optional route computation duration in ms.
     enqueue({
       type: 'feature',
       sessionId: ensureSessionId(),
@@ -233,6 +241,8 @@ export function initAtomize0(config: { app: AtomizeAppId; endpoint?: string }): 
 
   // Core Web Vitals via native PerformanceObserver (zero deps)
   const sentVitals = new Set<string>();
+  const vitalObservers: PerformanceObserver[] = [];
+  let flushVitals: () => void = () => undefined;
   function reportVital(metric: string, value: number) {
     if (sentVitals.has(metric) || !Number.isFinite(value) || value < 0) return;
     sentVitals.add(metric);
@@ -240,7 +250,7 @@ export function initAtomize0(config: { app: AtomizeAppId; endpoint?: string }): 
       type: 'vital',
       sessionId: ensureSessionId(),
       visitorToken,
-      route: currentRoute,
+      route: vitalRoute,
       metric,
       value: Math.round(metric === 'CLS' ? value * 1000 : value) / (metric === 'CLS' ? 1000 : 1),
     });
@@ -253,14 +263,17 @@ export function initAtomize0(config: { app: AtomizeAppId; endpoint?: string }): 
     }
     if (typeof PerformanceObserver !== 'undefined') {
       let lcpValue = 0;
+      let clsValue = 0;
+      let inpValue = 0;
+
       const lcpObs = new PerformanceObserver((list) => {
         const entries = list.getEntries();
         const last = entries[entries.length - 1];
         if (last) lcpValue = last.startTime;
       });
       lcpObs.observe({ type: 'largest-contentful-paint', buffered: true });
+      vitalObservers.push(lcpObs);
 
-      let clsValue = 0;
       const clsObs = new PerformanceObserver((list) => {
         for (const entry of list.getEntries() as Array<PerformanceEntry & { value?: number; hadRecentInput?: boolean }>) {
           if (!entry.hadRecentInput && typeof entry.value === 'number') {
@@ -269,6 +282,7 @@ export function initAtomize0(config: { app: AtomizeAppId; endpoint?: string }): 
         }
       });
       clsObs.observe({ type: 'layout-shift', buffered: true });
+      vitalObservers.push(clsObs);
 
       const fcpObs = new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
@@ -278,8 +292,38 @@ export function initAtomize0(config: { app: AtomizeAppId; endpoint?: string }): 
         }
       });
       fcpObs.observe({ type: 'paint', buffered: true });
+      vitalObservers.push(fcpObs);
 
-      const flushVitals = () => {
+      // INP: the highest-duration interaction (Event Timing API, durationThreshold 16ms).
+      // Falls back to first-input on browsers without Event Timing support.
+      try {
+        const inpObs = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            const duration = typeof entry.duration === 'number' ? entry.duration : 0;
+            if (duration > inpValue) inpValue = duration;
+          }
+        });
+        inpObs.observe({ type: 'event', buffered: true, durationThreshold: 16 } as PerformanceObserverInit);
+        vitalObservers.push(inpObs);
+      } catch {
+        try {
+          const firstInputObs = new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              const duration = typeof entry.duration === 'number' ? entry.duration : 0;
+              if (duration > inpValue) inpValue = duration;
+            }
+          });
+          firstInputObs.observe({ type: 'first-input', buffered: true } as PerformanceObserverInit);
+          vitalObservers.push(firstInputObs);
+        } catch {
+          // INP unsupported in this browser
+        }
+      }
+
+      // reportVital dedupes per metric, so a flush before any interaction can still
+      // return later and report INP once a real interaction has been observed.
+      flushVitals = () => {
+        if (inpValue > 0) reportVital('INP', inpValue);
         if (lcpValue > 0) reportVital('LCP', lcpValue);
         if (clsValue >= 0) reportVital('CLS', clsValue);
       };
@@ -326,13 +370,17 @@ export function initAtomize0(config: { app: AtomizeAppId; endpoint?: string }): 
 
   const onVis = () => {
     if (document.visibilityState === 'hidden') {
+      flushVitals();
       sendHeartbeat('page_leave');
     } else {
       lastTick = Date.now();
       lastInteraction = Date.now();
     }
   };
-  const onPageHide = () => sendHeartbeat('page_leave');
+  const onPageHide = () => {
+    flushVitals();
+    sendHeartbeat('page_leave');
+  };
   document.addEventListener('visibilitychange', onVis);
   window.addEventListener('pagehide', onPageHide);
 
@@ -366,6 +414,13 @@ export function initAtomize0(config: { app: AtomizeAppId; endpoint?: string }): 
     trackPageView,
     destroy() {
       clearInterval(hbInterval);
+      for (const obs of vitalObservers) {
+        try {
+          obs.disconnect();
+        } catch {
+          // ignore
+        }
+      }
       window.removeEventListener('error', onError);
       window.removeEventListener('unhandledrejection', onRejection);
       window.removeEventListener('pointerdown', onInteract);
