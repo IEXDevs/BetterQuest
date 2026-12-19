@@ -1263,7 +1263,16 @@ html[data-theme="light"] body[data-scene="lifecycle"]::after {
   margin-top: 1.7rem;
 }
 .lifecycle-action { white-space: nowrap; }
-.lifecycle-action-secondary { min-height: 48px; }
+.lifecycle-action-primary .rainbow-halo-surface {
+  min-height: 56px;
+  padding: .88rem 1.65rem;
+  font-size: .86rem;
+}
+.lifecycle-action-secondary {
+  min-height: 56px;
+  padding: .88rem 1.35rem;
+  font-size: .82rem;
+}
 .lifecycle-facts {
   display: flex;
   flex-wrap: wrap;
@@ -1360,6 +1369,14 @@ html[data-theme="light"] body[data-scene="lifecycle"]::after {
   font-family: var(--mono);
   font-size: .56rem;
   font-weight: 800;
+}
+.lifecycle-step-index--loss {
+  color: #f0d9ff;
+  border-color: rgba(216,180,254,.48);
+  background: rgba(168,85,247,.2);
+  font-family: var(--display);
+  font-size: .92rem;
+  line-height: 1;
 }
 .lifecycle-visual-step strong {
   display: block;

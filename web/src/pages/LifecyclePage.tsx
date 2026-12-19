@@ -55,14 +55,15 @@ const COPY: Record<LifecycleKind, LifecycleCopy> = {
     primaryHref: EXTENSION_INSTALL_URL,
     secondaryLabel: 'Send feedback',
     secondaryHref: CONTACT_URL,
-    facts: ['Reinstalling starts fresh', 'Feedback goes to the team'],
-    visualTitle: 'What changed',
+    facts: [],
+    visualTitle: 'What you lose',
     visualSteps: [
-      { title: 'Quest is back to default', body: 'BetterQuest styling and tracking are off.' },
-      { title: 'Local data is cleared', body: 'Chrome clears extension storage during uninstall.' },
-      { title: 'Reinstall anytime', body: 'The Chrome Web Store listing stays available.' },
+      { title: 'Assignment tracking', body: 'Deadlines, completion progress, and course summaries disappear.' },
+      { title: 'Streak progress', body: 'Your streak and freezes are deleted from this browser.' },
+      { title: 'Saved questions', body: 'Bookmarks and notes are deleted from this browser.' },
+      { title: 'Quest tools', body: 'Dark mode, interactive PDF tools, review progress, and cleaner course pages turn off.' },
     ],
-    visualFooter: 'No BetterQuest account was created.',
+    visualFooter: 'Reinstalling starts fresh.',
   },
 };
 
@@ -127,11 +128,13 @@ export function LifecyclePage({ kind }: { kind: LifecycleKind }) {
               <PrimaryAction href={copy.primaryHref} label={copy.primaryLabel} />
               <SecondaryAction href={copy.secondaryHref} label={copy.secondaryLabel} />
             </div>
-            <div className="lifecycle-facts" aria-label="Product facts">
-              {copy.facts.map((fact) => (
-                <span key={fact}>{fact}</span>
-              ))}
-            </div>
+            {copy.facts.length > 0 ? (
+              <div className="lifecycle-facts" aria-label="Product facts">
+                {copy.facts.map((fact) => (
+                  <span key={fact}>{fact}</span>
+                ))}
+              </div>
+            ) : null}
           </AnimatedContent>
 
           <AnimatedContent distance={38} duration={0.75} delay={0.08} threshold={0.05} className="lifecycle-visual-wrap">
@@ -150,7 +153,9 @@ export function LifecyclePage({ kind }: { kind: LifecycleKind }) {
                 <div className="lifecycle-visual-steps">
                   {copy.visualSteps.map((step, index) => (
                     <div className="lifecycle-visual-step" key={step.title}>
-                      <span className="lifecycle-step-index">{String(index + 1).padStart(2, '0')}</span>
+                      <span className={`lifecycle-step-index${kind === 'uninstall' ? ' lifecycle-step-index--loss' : ''}`} aria-hidden="true">
+                        {kind === 'uninstall' ? '×' : String(index + 1).padStart(2, '0')}
+                      </span>
                       <div>
                         <strong>{step.title}</strong>
                         <p>{step.body}</p>

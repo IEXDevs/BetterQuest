@@ -34,6 +34,9 @@ test('lifecycle pages use polished React Bits compositions and concise actions',
   assert.match(page, /Open Quest/);
   assert.match(page, /Reinstall BetterQuest/);
   assert.match(page, /Send feedback/);
+  assert.match(page, /What you lose/);
+  assert.match(page, /Streak progress/);
+  assert.match(page, /Saved questions/);
   assert.match(page, /Never submits answers/);
   assert.doesNotMatch(page, /—|–/);
   assert.doesNotMatch(page, /status-dot|className="pulse"/);
