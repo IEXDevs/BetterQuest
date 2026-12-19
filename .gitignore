@@ -11,6 +11,10 @@ site/assets/
 site/index.html
 site/privacy/
 site/privacy.html
+site/thank-you/
+site/thank-you.html
+site/uninstall/
+site/uninstall.html
 site/theme-boot.js
 site/theme.js
 site/turnstile-gate.js

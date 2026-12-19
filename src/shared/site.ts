@@ -1,0 +1,5 @@
+export const BETTERQUEST_SITE_ORIGIN = 'https://betterquest.iexdevs.com';
+export const INSTALL_THANK_YOU_PATH = '/thank-you';
+export const UNINSTALL_CONFIRMATION_PATH = '/uninstall';
+export const INSTALL_THANK_YOU_URL = `${BETTERQUEST_SITE_ORIGIN}${INSTALL_THANK_YOU_PATH}`;
+export const UNINSTALL_CONFIRMATION_URL = `${BETTERQUEST_SITE_ORIGIN}${UNINSTALL_CONFIRMATION_PATH}`;

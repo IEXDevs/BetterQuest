@@ -47,6 +47,10 @@ export async function handleRequest(request: Request, env: TurnstileEnv): Promis
     return assetResponse;
   }
 
+  if (isLifecyclePagePath(url.pathname)) {
+    return assetResponse;
+  }
+
   if (await hasValidHumanCookie(request, secretKey)) {
     return withHtmlCacheHeaders(assetResponse);
   }
@@ -222,6 +226,11 @@ function readCookie(header: string | null, name: string): string | null {
     }
   }
   return null;
+}
+
+export function isLifecyclePagePath(pathname: string): boolean {
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  return normalized === '/thank-you' || normalized === '/uninstall';
 }
 
 function isHtmlResponse(response: Response): boolean {

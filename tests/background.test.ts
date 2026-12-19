@@ -4,12 +4,15 @@ import { course, assignment, question, now } from './fixtures/models';
 import type { Command } from '../src/storage/commands';
 import type { CommandResponse } from '../src/shared/messages';
 import { STORAGE_KEY } from '../src/storage/repository';
+import { INSTALL_THANK_YOU_URL, UNINSTALL_CONFIRMATION_URL } from '../src/shared/site';
 
 test('real background handler validates senders/payloads, persists locally, and notifies subscribers', async () => {
   const previous = globalThis.chrome;
   const id = 'fixture-extension-id';
   let listener: (message: unknown, sender: chrome.runtime.MessageSender, reply: (value: unknown) => void) => unknown;
   let connection: (port: chrome.runtime.Port) => void;
+  let installHandler: ((details: chrome.runtime.InstalledDetails) => void) | undefined;
+  let uninstallUrl = '';
   let raw: Record<string, unknown> = {};
   let accessLevel = '';
   const notifications: unknown[] = [];
@@ -19,7 +22,10 @@ test('real background handler validates senders/payloads, persists locally, and 
   let nextTabId = 10;
   const fakeChrome = {
     runtime: { id, getManifest: () => ({ version: '1.0' }), onMessage: { addListener: (fn: typeof listener) => { listener = fn; } },
-      onConnect: { addListener: (fn: typeof connection) => { connection = fn; } } },
+      onConnect: { addListener: (fn: typeof connection) => { connection = fn; } },
+      onInstalled: { addListener: (fn: typeof installHandler) => { installHandler = fn; } },
+      setUninstallURL: (url: string, callback?: () => void) => { uninstallUrl = url; callback?.(); },
+      lastError: undefined },
     storage: { local: {
       setAccessLevel: async (options: { accessLevel: string }) => { accessLevel = options.accessLevel; },
       get: async (key: string) => ({ [key]: raw[key] }),
@@ -41,6 +47,15 @@ test('real background handler validates senders/payloads, persists locally, and 
   try {
     await import('../src/background/index');
     assert.equal(accessLevel, 'TRUSTED_CONTEXTS');
+    assert.equal(uninstallUrl, UNINSTALL_CONFIRMATION_URL);
+    installHandler?.({ reason: 'update' } as chrome.runtime.InstalledDetails);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(tabs.length, 0);
+    installHandler?.({ reason: 'install' } as chrome.runtime.InstalledDetails);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(tabs.length, 1);
+    assert.equal(tabs[0]?.url, INSTALL_THANK_YOU_URL);
+    tabs.length = 0;
     const replies: unknown[] = [];
     listener!({ type: 'betterquest:ping' }, { id: 'foreign', url: course.url }, value => replies.push(value));
     listener!({ type: 'betterquest:ping' }, { id, url: 'https://elsewhere.example/student/' }, value => replies.push(value));

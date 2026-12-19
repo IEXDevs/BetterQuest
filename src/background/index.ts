@@ -2,12 +2,24 @@ import { isPing, isStudentPage, QUEST_ORIGIN, type Pong } from '../shared/messag
 import { isCommand } from '../storage/commands';
 import { chromeBackend, LocalRepository } from '../storage/repository';
 import { object } from '../shared/validation';
+import { INSTALL_THANK_YOU_URL, UNINSTALL_CONFIRMATION_URL } from '../shared/site';
 
 const access = chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 const repository = new LocalRepository(chromeBackend());
 const subscribers = new Set<chrome.runtime.Port>();
 const SCAN_TIMEOUT_MS = 45_000;
 const SCAN_POLL_MS = 400;
+
+chrome.runtime.onInstalled.addListener(details => {
+  if (details.reason !== 'install') return;
+  void chrome.tabs.create({ url: INSTALL_THANK_YOU_URL, active: true }).catch(() => undefined);
+});
+
+try {
+  chrome.runtime.setUninstallURL(UNINSTALL_CONFIRMATION_URL, () => {
+    void chrome.runtime.lastError;
+  });
+} catch { /* Lifecycle setup must not interrupt command handling. */ }
 
 chrome.runtime.onConnect.addListener(port => {
   if (port.name !== 'betterquest:changes' || port.sender?.id !== chrome.runtime.id ||
