@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import AnimatedContent from '../bits/AnimatedContent';
 import BlurText from '../bits/BlurText';
 import PixelCard from '../bits/PixelCard';
@@ -149,10 +150,27 @@ export function LifecyclePage({ kind }: { kind: LifecycleKind }) {
                 <div className="lifecycle-visual-head">
                   <img src="/brand/BetterQuestFavicon.svg" alt="" width="42" height="42" />
                   <strong>{copy.visualTitle}</strong>
+                  {kind === 'uninstall' ? (
+                    <span className="lifecycle-iso-emblem" aria-hidden="true">
+                      {[0, 1, 2, 3].map((layer) => (
+                        <i
+                          key={layer}
+                          style={{
+                            '--iso-z': `${layer * 8}px`,
+                            '--iso-delay': `${layer * -0.55}s`,
+                          } as CSSProperties}
+                        />
+                      ))}
+                    </span>
+                  ) : null}
                 </div>
-                <div className="lifecycle-visual-steps">
+                <div className={`lifecycle-visual-steps${kind === 'uninstall' ? ' lifecycle-visual-steps--isometric' : ''}`}>
                   {copy.visualSteps.map((step, index) => (
-                    <div className="lifecycle-visual-step" key={step.title}>
+                    <div
+                      className="lifecycle-visual-step"
+                      key={step.title}
+                      style={{ '--step-delay': `${index * -0.7}s` } as CSSProperties}
+                    >
                       <span className={`lifecycle-step-index${kind === 'uninstall' ? ' lifecycle-step-index--loss' : ''}`} aria-hidden="true">
                         {kind === 'uninstall' ? '×' : String(index + 1).padStart(2, '0')}
                       </span>

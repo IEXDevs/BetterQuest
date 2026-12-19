@@ -1341,6 +1341,67 @@ html[data-theme="light"] body[data-scene="lifecycle"]::after {
   line-height: 1;
   letter-spacing: -.025em;
 }
+.lifecycle-iso-emblem {
+  position: relative;
+  flex: 0 0 auto;
+  width: 4.7rem;
+  height: 3rem;
+  margin-left: auto;
+  perspective: 430px;
+  transform-style: preserve-3d;
+}
+.lifecycle-iso-emblem::before {
+  content: "";
+  position: absolute;
+  left: 1.15rem;
+  top: 2.2rem;
+  width: 2rem;
+  height: .45rem;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .42);
+  filter: blur(7px);
+}
+.lifecycle-iso-emblem i {
+  position: absolute;
+  left: 1.35rem;
+  top: .92rem;
+  width: 1.55rem;
+  height: 1.55rem;
+  border: 1px solid rgba(216, 180, 254, .46);
+  border-radius: .28rem;
+  background: linear-gradient(135deg, rgba(216, 180, 254, .92), rgba(124, 58, 237, .62) 48%, rgba(36, 18, 62, .96));
+  box-shadow:
+    7px 8px 0 rgba(26, 12, 44, .72),
+    0 0 18px rgba(168, 85, 247, .22),
+    inset 1px 1px 0 rgba(255, 255, 255, .38);
+  opacity: .88;
+  transform: rotateX(58deg) rotateZ(45deg) translateZ(var(--iso-z));
+  transform-style: preserve-3d;
+  animation: lifecycle-iso-layer 4.6s ease-in-out infinite;
+  animation-delay: var(--iso-delay);
+}
+.lifecycle-iso-emblem i:nth-child(2) {
+  border-color: rgba(196, 181, 253, .4);
+  background: linear-gradient(135deg, rgba(196, 181, 253, .86), rgba(99, 102, 241, .56) 48%, rgba(26, 22, 58, .95));
+}
+.lifecycle-iso-emblem i:nth-child(3) {
+  border-color: rgba(253, 186, 116, .42);
+  background: linear-gradient(135deg, rgba(253, 186, 116, .84), rgba(194, 65, 12, .48) 48%, rgba(54, 25, 10, .95));
+}
+.lifecycle-iso-emblem i:nth-child(4) {
+  border-color: rgba(240, 217, 255, .5);
+  background: linear-gradient(135deg, rgba(240, 217, 255, .9), rgba(168, 85, 247, .58) 48%, rgba(42, 18, 70, .96));
+}
+@keyframes lifecycle-iso-layer {
+  0%, 100% {
+    opacity: .82;
+    transform: rotateX(58deg) rotateZ(45deg) translateZ(var(--iso-z));
+  }
+  50% {
+    opacity: 1;
+    transform: rotateX(58deg) rotateZ(45deg) translateZ(calc(var(--iso-z) + 10px)) translateY(-3px);
+  }
+}
 .lifecycle-visual-steps {
   display: grid;
   gap: .75rem;
@@ -1356,6 +1417,62 @@ html[data-theme="light"] body[data-scene="lifecycle"]::after {
   border-radius: .55rem;
   background: rgba(255,255,255,.055);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.055);
+}
+.lifecycle-visual-steps--isometric {
+  perspective: 920px;
+  transform-style: preserve-3d;
+}
+.lifecycle-visual-steps--isometric .lifecycle-visual-step {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border-color: rgba(216, 180, 254, .2);
+  background: linear-gradient(135deg, rgba(255,255,255,.085), rgba(129,140,248,.045) 42%, rgba(255,255,255,.045));
+  box-shadow:
+    10px 12px 0 rgba(19, 10, 32, .58),
+    0 22px 42px rgba(0, 0, 0, .28),
+    inset 0 1px 0 rgba(255,255,255,.08);
+  transform: rotateX(5deg) rotateY(-7deg) translateZ(0);
+  transform-style: preserve-3d;
+  animation: lifecycle-iso-row 5.8s ease-in-out infinite;
+  animation-delay: var(--step-delay);
+}
+.lifecycle-visual-steps--isometric .lifecycle-visual-step::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: 0;
+  border-radius: inherit;
+  background: linear-gradient(112deg, transparent 12%, rgba(255,255,255,.12) 38%, transparent 58%);
+  opacity: .24;
+  transform: translateX(-18%);
+  animation: lifecycle-iso-sheen 6.8s ease-in-out infinite;
+  animation-delay: var(--step-delay);
+  pointer-events: none;
+}
+.lifecycle-visual-steps--isometric .lifecycle-visual-step > * {
+  position: relative;
+  z-index: 1;
+}
+@keyframes lifecycle-iso-row {
+  0%, 100% {
+    box-shadow:
+      10px 12px 0 rgba(19, 10, 32, .58),
+      0 22px 42px rgba(0, 0, 0, .28),
+      inset 0 1px 0 rgba(255,255,255,.08);
+    transform: rotateX(5deg) rotateY(-7deg) translate3d(0, 0, 0);
+  }
+  50% {
+    box-shadow:
+      13px 17px 0 rgba(19, 10, 32, .5),
+      0 30px 52px rgba(0, 0, 0, .34),
+      inset 0 1px 0 rgba(255,255,255,.1);
+    transform: rotateX(6deg) rotateY(-5deg) translate3d(0, -4px, 10px);
+  }
+}
+@keyframes lifecycle-iso-sheen {
+  0%, 34%, 100% { opacity: .16; transform: translateX(-24%); }
+  58% { opacity: .34; transform: translateX(18%); }
 }
 .lifecycle-step-index {
   display: grid;

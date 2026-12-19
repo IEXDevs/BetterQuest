@@ -35,6 +35,8 @@ test('lifecycle pages use polished React Bits compositions and concise actions',
   assert.match(page, /Reinstall BetterQuest/);
   assert.match(page, /Send feedback/);
   assert.match(page, /What you lose/);
+  assert.match(page, /lifecycle-iso-emblem/);
+  assert.match(page, /lifecycle-visual-steps--isometric/);
   assert.match(page, /Streak progress/);
   assert.match(page, /Saved questions/);
   assert.match(page, /Never submits answers/);
@@ -64,6 +66,8 @@ test('site routing and lifecycle CSS respect clean paths and viewport boundaries
   assert.match(config, /thankYou: resolve\(__dirname, 'thank-you\/index\.html'\)/);
   assert.match(config, /uninstall: resolve\(__dirname, 'uninstall\/index\.html'\)/);
   assert.match(styles, /\.lifecycle-main[\s\S]*overflow: clip/);
+  assert.match(styles, /@keyframes lifecycle-iso-layer/);
+  assert.match(styles, /@keyframes lifecycle-iso-row/);
   assert.match(styles, /\.lifecycle-grid[\s\S]*width: min\(1180px, calc\(100% - 3rem\)\)/);
   assert.match(styles, /@media \(max-width: 640px\)[\s\S]*\.lifecycle-actions[\s\S]*flex-direction: column/);
 });
