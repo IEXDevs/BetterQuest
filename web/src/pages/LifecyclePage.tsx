@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react';
 import AnimatedContent from '../bits/AnimatedContent';
 import BlurText from '../bits/BlurText';
 import PixelCard from '../bits/PixelCard';
@@ -11,11 +10,6 @@ const CONTACT_URL = 'https://iexdevs.com/contact';
 
 type LifecycleKind = 'install' | 'uninstall';
 
-type LifecycleStep = {
-  title: string;
-  body: string;
-};
-
 type LifecycleCopy = {
   eyebrow: string;
   title: string;
@@ -24,29 +18,25 @@ type LifecycleCopy = {
   primaryHref: string;
   secondaryLabel: string;
   secondaryHref: string;
-  facts: string[];
   visualTitle: string;
-  visualSteps: LifecycleStep[];
-  visualFooter: string;
+  visualSteps: string[];
 };
 
 const COPY: Record<LifecycleKind, LifecycleCopy> = {
   install: {
     eyebrow: 'Thanks for installing',
     title: "You're ready for Quest.",
-    lede: 'Open Quest and sign in. BetterQuest starts organizing assignments as you open them.',
+    lede: 'BetterQuest starts organizing assignments as you open them.',
     primaryLabel: 'Open Quest',
     primaryHref: QUEST_STUDENT_URL,
     secondaryLabel: 'See features',
     secondaryHref: '/',
-    facts: ['Runs only on Quest student pages', 'Never submits answers'],
     visualTitle: 'First run',
     visualSteps: [
-      { title: 'Open Quest', body: 'Sign in as usual.' },
-      { title: 'Visit a course', body: 'Assignments appear as you open pages.' },
-      { title: 'Track the week', body: 'Streaks, bookmarks, and deadlines stay together.' },
+      'Open Quest and sign in',
+      'Visit a course',
+      'Track the week',
     ],
-    visualFooter: 'No extra account or setup needed.',
   },
   uninstall: {
     eyebrow: 'Extension removed',
@@ -56,17 +46,90 @@ const COPY: Record<LifecycleKind, LifecycleCopy> = {
     primaryHref: EXTENSION_INSTALL_URL,
     secondaryLabel: 'Send feedback',
     secondaryHref: CONTACT_URL,
-    facts: [],
     visualTitle: 'What you lose',
     visualSteps: [
-      { title: 'Assignment tracking', body: 'Deadlines, completion progress, and course summaries disappear.' },
-      { title: 'Streak progress', body: 'Your streak and freezes are deleted from this browser.' },
-      { title: 'Saved questions', body: 'Bookmarks and notes are deleted from this browser.' },
-      { title: 'Quest tools', body: 'Dark mode, interactive PDF tools, review progress, and cleaner course pages turn off.' },
+      'Assignment deadlines and progress',
+      'Streaks and freezes',
+      'Saved questions and notes',
+      'Dark mode, PDF tools, and cleaner pages',
     ],
-    visualFooter: 'Reinstalling starts fresh.',
   },
 };
+
+function LossIsoScene() {
+  return (
+    <div className="lifecycle-iso-scene" aria-hidden="true">
+      <svg viewBox="0 0 320 164" focusable="false">
+        <defs>
+          <linearGradient id="iso-paper" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#fffdf8" />
+            <stop offset="0.58" stopColor="#efe7ff" />
+            <stop offset="1" stopColor="#c4b5fd" />
+          </linearGradient>
+          <linearGradient id="iso-paper-warm" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#fff7ed" />
+            <stop offset="0.62" stopColor="#f3e8ff" />
+            <stop offset="1" stopColor="#d8b4fe" />
+          </linearGradient>
+          <clipPath id="iso-floor-clip">
+            <polygon points="160,18 292,78 160,140 28,78" />
+          </clipPath>
+        </defs>
+
+        <ellipse cx="160" cy="132" rx="94" ry="18" fill="#000000" opacity=".24" />
+        <polygon points="160,18 292,78 160,140 28,78" fill="#a855f7" opacity=".08" stroke="#c4b5fd" strokeOpacity=".24" />
+        <g clipPath="url(#iso-floor-clip)" stroke="#c4b5fd" strokeOpacity=".16" strokeWidth="1">
+          <path d="M48 70 L180 132" />
+          <path d="M80 54 L212 116" />
+          <path d="M112 38 L244 100" />
+          <path d="M48 86 L176 24" />
+          <path d="M80 102 L208 40" />
+          <path d="M112 118 L240 56" />
+        </g>
+
+        <ellipse cx="109" cy="91" rx="45" ry="10" fill="#000000" opacity=".2" />
+        <ellipse cx="227" cy="76" rx="42" ry="9" fill="#000000" opacity=".18" />
+        <ellipse cx="161" cy="148" rx="76" ry="13" fill="#000000" opacity=".22" />
+
+        <g className="iso-scene-float iso-scene-float-b">
+          <polygon points="52,64 105,37 164,58 111,88" fill="url(#iso-paper)" stroke="#e9d5ff" strokeWidth="1" />
+          <polygon points="52,64 111,88 111,96 52,72" fill="#241542" />
+          <polygon points="111,88 164,58 164,66 111,96" fill="#3b2a68" />
+          <path d="M73 61 L126 82" stroke="#7c3aed" strokeWidth="3" strokeLinecap="round" opacity=".72" />
+          <path d="M84 54 L137 75" stroke="#c4b5fd" strokeWidth="2" strokeLinecap="round" opacity=".8" />
+          <circle cx="91" cy="67" r="2.6" fill="#f97316" />
+          <circle cx="105" cy="73" r="2.2" fill="#a855f7" />
+        </g>
+
+        <g className="iso-scene-float iso-scene-float-c">
+          <polygon points="177,48 223,24 276,45 230,72" fill="url(#iso-paper-warm)" stroke="#e9d5ff" strokeWidth="1" />
+          <polygon points="177,48 230,72 230,80 177,56" fill="#241542" />
+          <polygon points="230,72 276,45 276,53 230,80" fill="#3b2a68" />
+          <path d="M198 45 L240 63" stroke="#7c3aed" strokeWidth="3" strokeLinecap="round" opacity=".72" />
+          <path d="M209 38 L250 55" stroke="#fdba74" strokeWidth="2" strokeLinecap="round" opacity=".9" />
+          <path d="M220 42 L231 38 L242 43 L242 54 L231 50 L220 54 Z" fill="#f97316" opacity=".92" />
+        </g>
+
+        <g className="iso-scene-float iso-scene-float-a">
+          <polygon points="76,103 159,61 246,99 162,143" fill="url(#iso-paper)" stroke="#e9d5ff" strokeWidth="1" />
+          <polygon points="76,103 162,143 162,153 76,113" fill="#211238" />
+          <polygon points="162,143 246,99 246,109 162,153" fill="#3b2a68" />
+          <path d="M105 96 L184 130" stroke="#4c1d95" strokeWidth="4" strokeLinecap="round" opacity=".72" />
+          <path d="M121 88 L200 122" stroke="#7c3aed" strokeWidth="3" strokeLinecap="round" opacity=".66" />
+          <path d="M94 108 L143 132" stroke="#c4b5fd" strokeWidth="3" strokeLinecap="round" opacity=".78" />
+          <circle cx="112" cy="104" r="3.4" fill="#f97316" />
+          <circle cx="128" cy="111" r="2.8" fill="#a855f7" />
+        </g>
+
+        <g className="iso-scene-float iso-scene-float-d">
+          <polygon points="255,88 266,81 278,88 267,95" fill="#f97316" opacity=".95" />
+          <polygon points="255,88 267,95 267,101 255,94" fill="#9a3412" />
+          <polygon points="267,95 278,88 278,94 267,101" fill="#c2410c" />
+        </g>
+      </svg>
+    </div>
+  );
+}
 
 function PrimaryAction({ href, label }: { href: string; label: string }) {
   return (
@@ -129,13 +192,6 @@ export function LifecyclePage({ kind }: { kind: LifecycleKind }) {
               <PrimaryAction href={copy.primaryHref} label={copy.primaryLabel} />
               <SecondaryAction href={copy.secondaryHref} label={copy.secondaryLabel} />
             </div>
-            {copy.facts.length > 0 ? (
-              <div className="lifecycle-facts" aria-label="Product facts">
-                {copy.facts.map((fact) => (
-                  <span key={fact}>{fact}</span>
-                ))}
-              </div>
-            ) : null}
           </AnimatedContent>
 
           <AnimatedContent distance={38} duration={0.75} delay={0.08} threshold={0.05} className="lifecycle-visual-wrap">
@@ -147,41 +203,41 @@ export function LifecyclePage({ kind }: { kind: LifecycleKind }) {
               className={`lifecycle-visual lifecycle-visual--${kind}`}
             >
               <div className="lifecycle-visual-inner">
-                <div className="lifecycle-visual-head">
-                  <img src="/brand/BetterQuestFavicon.svg" alt="" width="42" height="42" />
-                  <strong>{copy.visualTitle}</strong>
-                  {kind === 'uninstall' ? (
-                    <span className="lifecycle-iso-emblem" aria-hidden="true">
-                      {[0, 1, 2, 3].map((layer) => (
-                        <i
-                          key={layer}
-                          style={{
-                            '--iso-z': `${layer * 8}px`,
-                            '--iso-delay': `${layer * -0.55}s`,
-                          } as CSSProperties}
-                        />
-                      ))}
-                    </span>
-                  ) : null}
-                </div>
-                <div className={`lifecycle-visual-steps${kind === 'uninstall' ? ' lifecycle-visual-steps--isometric' : ''}`}>
-                  {copy.visualSteps.map((step, index) => (
-                    <div
-                      className="lifecycle-visual-step"
-                      key={step.title}
-                      style={{ '--step-delay': `${index * -0.7}s` } as CSSProperties}
-                    >
-                      <span className={`lifecycle-step-index${kind === 'uninstall' ? ' lifecycle-step-index--loss' : ''}`} aria-hidden="true">
-                        {kind === 'uninstall' ? '×' : String(index + 1).padStart(2, '0')}
-                      </span>
-                      <div>
-                        <strong>{step.title}</strong>
-                        <p>{step.body}</p>
-                      </div>
+                {kind === 'uninstall' ? (
+                  <>
+                    <LossIsoScene />
+                    <div className="lifecycle-loss-heading">
+                      <strong>{copy.visualTitle}</strong>
                     </div>
-                  ))}
-                </div>
-                <div className="lifecycle-visual-footer">{copy.visualFooter}</div>
+                    <ul className="lifecycle-loss-list">
+                      {copy.visualSteps.map((step) => (
+                        <li key={step}>
+                          <span className="lifecycle-loss-x" aria-hidden="true">×</span>
+                          <strong>{step}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <>
+                    <div className="lifecycle-visual-head">
+                      <img src="/brand/BetterQuestFavicon.svg" alt="" width="42" height="42" />
+                      <strong>{copy.visualTitle}</strong>
+                    </div>
+                    <div className="lifecycle-visual-steps">
+                      {copy.visualSteps.map((step, index) => (
+                        <div className="lifecycle-visual-step" key={step}>
+                          <span className="lifecycle-step-index" aria-hidden="true">
+                            {String(index + 1).padStart(2, '0')}
+                          </span>
+                          <div>
+                            <strong>{step}</strong>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             </PixelCard>
           </AnimatedContent>
