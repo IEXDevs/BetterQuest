@@ -57,6 +57,14 @@ test('thank-you and uninstall documents are crawlable and concise', async () => 
   assert.doesNotMatch(`${thankYou}\n${uninstall}`, /—|–/);
 });
 
+test('pixel cards render one static frame when reduced motion is requested', async () => {
+  const pixelCard = await read('web/src/bits/PixelCard.tsx');
+
+  assert.match(pixelCard, /prefers-reduced-motion: reduce/);
+  assert.match(pixelCard, /reduceMotion\.matches[\s\S]*drawFrame\(false\)/);
+  assert.match(pixelCard, /reduceMotion\.addEventListener\('change', startMotion\)/);
+});
+
 test('site routing and lifecycle CSS respect clean paths and viewport boundaries', async () => {
   const config = await read('web/vite.config.ts');
   const styles = await read('web/src/styles.css');
