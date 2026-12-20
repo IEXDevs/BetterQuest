@@ -64,6 +64,12 @@ const AnimatedContent: React.FC<AnimatedContentProps> = ({
     const offset = reverse ? -distance : distance;
     const startPct = (1 - threshold) * 100;
 
+    // Reduced motion: show the settled content immediately; no JS tween runs.
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      gsap.set(el, { [axis]: 0, scale: 1, opacity: 1, visibility: 'visible' });
+      return;
+    }
+
     gsap.set(el, {
       [axis]: offset,
       scale,

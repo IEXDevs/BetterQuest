@@ -3,6 +3,20 @@
 import { motion, type Transition } from 'motion/react';
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 
+function usePrefersReducedMotion() {
+  const [reduced, setReduced] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduced(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  return reduced;
+}
+
 type BlurTextProps = {
   text?: string;
   delay?: number;
@@ -50,11 +64,16 @@ const BlurText: React.FC<BlurTextProps> = ({
   style,
 }) => {
   const elements = animateBy === 'words' ? text.split(' ') : text.split('');
+  const reduceMotion = usePrefersReducedMotion();
   const [inView, setInView] = useState(false);
   const ref = useRef<HTMLElement>(null);
   const Tag = tag;
 
   useEffect(() => {
+    if (reduceMotion) {
+      setInView(true);
+      return;
+    }
     if (!ref.current) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -67,7 +86,7 @@ const BlurText: React.FC<BlurTextProps> = ({
     );
     observer.observe(ref.current);
     return () => observer.disconnect();
-  }, [threshold, rootMargin]);
+  }, [threshold, rootMargin, reduceMotion]);
 
   const defaultFrom = useMemo(
     () =>
@@ -109,13 +128,13 @@ const BlurText: React.FC<BlurTextProps> = ({
         return (
           <motion.span
             key={index}
-            initial={fromSnapshot}
-            animate={inView ? animateKeyframes : fromSnapshot}
-            transition={spanTransition}
+            initial={reduceMotion ? false : fromSnapshot}
+            animate={reduceMotion ? { filter: 'blur(0px)', opacity: 1, y: 0 } : inView ? animateKeyframes : fromSnapshot}
+            transition={reduceMotion ? { duration: 0 } : spanTransition}
             onAnimationComplete={index === elements.length - 1 ? onAnimationComplete : undefined}
             style={{
               display: 'inline-block',
-              willChange: 'transform, filter, opacity'
+              willChange: reduceMotion ? 'auto' : 'transform, filter, opacity'
             }}
           >
             {segment === ' ' ? '\u00A0' : segment}

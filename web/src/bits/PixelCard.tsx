@@ -8,6 +8,7 @@ export interface PixelCardProps {
   gap?: number;
   speed?: number;
   colors?: string;
+  paused?: boolean;
   className?: string;
   style?: CSSProperties;
   children?: ReactNode;
@@ -38,12 +39,21 @@ export function PixelCard({
   gap = 5,
   speed = 30,
   colors,
+  paused = false,
   className = '',
   style,
   children,
 }: PixelCardProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const pausedRef = useRef(paused);
+  const resumeRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    const wasPaused = pausedRef.current;
+    pausedRef.current = paused;
+    if (wasPaused && !paused) resumeRef.current();
+  }, [paused]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -168,11 +178,15 @@ export function PixelCard({
     let lastTime = 0;
     const render = (time: number) => {
       const dt = time - lastTime;
-      if (dt > 16) {
+      if (dt > 16 && !pausedRef.current) {
         lastTime = time;
         drawFrame(true);
       }
 
+      if (reduceMotion.matches || pausedRef.current) {
+        animationFrameId = undefined;
+        return;
+      }
       animationFrameId = requestAnimationFrame(render);
     };
 
@@ -191,6 +205,7 @@ export function PixelCard({
       animationFrameId = requestAnimationFrame(render);
     };
 
+    resumeRef.current = startMotion;
     const observer = new ResizeObserver(() => {
       resize();
       if (reduceMotion.matches) drawFrame(false);
@@ -201,6 +216,7 @@ export function PixelCard({
     reduceMotion.addEventListener('change', startMotion);
 
     return () => {
+      resumeRef.current = () => {};
       if (animationFrameId !== undefined) cancelAnimationFrame(animationFrameId);
       reduceMotion.removeEventListener('change', startMotion);
       observer.disconnect();
