@@ -218,10 +218,15 @@ export function LifecyclePage({ kind }: { kind: LifecycleKind }) {
                       <strong>{copy.visualTitle}</strong>
                     </div>
                     <ul className="lifecycle-loss-list">
-                      {copy.visualSteps.map((step) => (
+                      {copy.visualSteps.map((step, index) => (
                         <li key={step}>
                           <span className="lifecycle-loss-x" aria-hidden="true">×</span>
                           <strong>{step}</strong>
+                          {index < copy.visualSteps.length - 1 ? (
+                            <span className="lifecycle-loss-stream" aria-hidden="true">
+                              <span className="lifecycle-loss-stream-fill" />
+                            </span>
+                          ) : null}
                         </li>
                       ))}
                     </ul>

@@ -37,6 +37,7 @@ test('lifecycle pages use polished React Bits compositions and concise actions',
   assert.match(page, /What you lose/);
   assert.match(page, /LossIsoScene/);
   assert.match(page, /lifecycle-loss-list/);
+  assert.match(page, /lifecycle-loss-stream-fill/);
   assert.match(page, /iso-scene-part--assignments/);
   assert.match(page, /iso-scene-part--streaks/);
   assert.match(page, /iso-scene-part--notes/);
@@ -85,6 +86,8 @@ test('site routing and lifecycle CSS respect clean paths and viewport boundaries
   assert.match(styles, /@keyframes lifecycle-iso-focus-notes/);
   assert.match(styles, /@keyframes lifecycle-iso-focus-tools/);
   assert.match(styles, /@keyframes lifecycle-loss-liquid-cycle/);
+  assert.match(styles, /@keyframes lifecycle-loss-stream-cycle/);
+  assert.match(styles, /\.lifecycle-loss-stream-fill/);
   assert.match(styles, /\.lifecycle-loss-list li:nth-child\(4\) \{ --loss-delay: 9\.6s; \}/);
   assert.match(styles, /\.lifecycle-loss-list/);
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.iso-scene-part[\s\S]*animation: none !important/);
