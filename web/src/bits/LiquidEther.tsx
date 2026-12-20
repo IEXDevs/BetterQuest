@@ -48,6 +48,7 @@ export function LiquidEther({
     resize();
 
     let t = 0;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     const render = () => {
       t += 0.016 * waveSpeed;
@@ -88,13 +89,20 @@ export function LiquidEther({
         }
       }
 
+      frameRef.current = reduceMotion.matches ? 0 : requestAnimationFrame(render);
+    };
+
+    const startMotion = () => {
+      if (frameRef.current) cancelAnimationFrame(frameRef.current);
       frameRef.current = requestAnimationFrame(render);
     };
 
-    frameRef.current = requestAnimationFrame(render);
+    startMotion();
+    reduceMotion.addEventListener('change', startMotion);
 
     return () => {
       observer.disconnect();
+      reduceMotion.removeEventListener('change', startMotion);
       cancelAnimationFrame(frameRef.current);
     };
   }, [primaryColor, secondaryColor, accentColor, waveSpeed]);
