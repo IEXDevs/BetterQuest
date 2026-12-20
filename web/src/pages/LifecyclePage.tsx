@@ -92,39 +92,47 @@ function LossIsoScene() {
         <ellipse cx="161" cy="148" rx="76" ry="13" fill="#000000" opacity=".22" />
 
         <g className="iso-scene-float iso-scene-float-b">
-          <polygon points="52,64 105,37 164,58 111,88" fill="url(#iso-paper)" stroke="#e9d5ff" strokeWidth="1" />
-          <polygon points="52,64 111,88 111,96 52,72" fill="#241542" />
-          <polygon points="111,88 164,58 164,66 111,96" fill="#3b2a68" />
-          <path d="M73 61 L126 82" stroke="#7c3aed" strokeWidth="3" strokeLinecap="round" opacity=".72" />
-          <path d="M84 54 L137 75" stroke="#c4b5fd" strokeWidth="2" strokeLinecap="round" opacity=".8" />
-          <circle cx="91" cy="67" r="2.6" fill="#f97316" />
-          <circle cx="105" cy="73" r="2.2" fill="#a855f7" />
+          <g className="iso-scene-part iso-scene-part--tools">
+            <polygon points="52,64 105,37 164,58 111,88" fill="url(#iso-paper)" stroke="#e9d5ff" strokeWidth="1" />
+            <polygon points="52,64 111,88 111,96 52,72" fill="#241542" />
+            <polygon points="111,88 164,58 164,66 111,96" fill="#3b2a68" />
+            <path d="M73 61 L126 82" stroke="#7c3aed" strokeWidth="3" strokeLinecap="round" opacity=".72" />
+            <path d="M84 54 L137 75" stroke="#c4b5fd" strokeWidth="2" strokeLinecap="round" opacity=".8" />
+            <circle cx="91" cy="67" r="2.6" fill="#f97316" />
+            <circle cx="105" cy="73" r="2.2" fill="#a855f7" />
+          </g>
         </g>
 
         <g className="iso-scene-float iso-scene-float-c">
-          <polygon points="177,48 223,24 276,45 230,72" fill="url(#iso-paper-warm)" stroke="#e9d5ff" strokeWidth="1" />
-          <polygon points="177,48 230,72 230,80 177,56" fill="#241542" />
-          <polygon points="230,72 276,45 276,53 230,80" fill="#3b2a68" />
-          <path d="M198 45 L240 63" stroke="#7c3aed" strokeWidth="3" strokeLinecap="round" opacity=".72" />
-          <path d="M209 38 L250 55" stroke="#fdba74" strokeWidth="2" strokeLinecap="round" opacity=".9" />
-          <path d="M220 42 L231 38 L242 43 L242 54 L231 50 L220 54 Z" fill="#f97316" opacity=".92" />
+          <g className="iso-scene-part iso-scene-part--notes">
+            <polygon points="177,48 223,24 276,45 230,72" fill="url(#iso-paper-warm)" stroke="#e9d5ff" strokeWidth="1" />
+            <polygon points="177,48 230,72 230,80 177,56" fill="#241542" />
+            <polygon points="230,72 276,45 276,53 230,80" fill="#3b2a68" />
+            <path d="M198 45 L240 63" stroke="#7c3aed" strokeWidth="3" strokeLinecap="round" opacity=".72" />
+            <path d="M209 38 L250 55" stroke="#fdba74" strokeWidth="2" strokeLinecap="round" opacity=".9" />
+            <path d="M220 42 L231 38 L242 43 L242 54 L231 50 L220 54 Z" fill="#f97316" opacity=".92" />
+          </g>
         </g>
 
         <g className="iso-scene-float iso-scene-float-a">
-          <polygon points="76,103 159,61 246,99 162,143" fill="url(#iso-paper)" stroke="#e9d5ff" strokeWidth="1" />
-          <polygon points="76,103 162,143 162,153 76,113" fill="#211238" />
-          <polygon points="162,143 246,99 246,109 162,153" fill="#3b2a68" />
-          <path d="M105 96 L184 130" stroke="#4c1d95" strokeWidth="4" strokeLinecap="round" opacity=".72" />
-          <path d="M121 88 L200 122" stroke="#7c3aed" strokeWidth="3" strokeLinecap="round" opacity=".66" />
-          <path d="M94 108 L143 132" stroke="#c4b5fd" strokeWidth="3" strokeLinecap="round" opacity=".78" />
-          <circle cx="112" cy="104" r="3.4" fill="#f97316" />
-          <circle cx="128" cy="111" r="2.8" fill="#a855f7" />
+          <g className="iso-scene-part iso-scene-part--assignments">
+            <polygon points="76,103 159,61 246,99 162,143" fill="url(#iso-paper)" stroke="#e9d5ff" strokeWidth="1" />
+            <polygon points="76,103 162,143 162,153 76,113" fill="#211238" />
+            <polygon points="162,143 246,99 246,109 162,153" fill="#3b2a68" />
+            <path d="M105 96 L184 130" stroke="#4c1d95" strokeWidth="4" strokeLinecap="round" opacity=".72" />
+            <path d="M121 88 L200 122" stroke="#7c3aed" strokeWidth="3" strokeLinecap="round" opacity=".66" />
+            <path d="M94 108 L143 132" stroke="#c4b5fd" strokeWidth="3" strokeLinecap="round" opacity=".78" />
+            <circle cx="112" cy="104" r="3.4" fill="#f97316" />
+            <circle cx="128" cy="111" r="2.8" fill="#a855f7" />
+          </g>
         </g>
 
         <g className="iso-scene-float iso-scene-float-d">
-          <polygon points="255,88 266,81 278,88 267,95" fill="#f97316" opacity=".95" />
-          <polygon points="255,88 267,95 267,101 255,94" fill="#9a3412" />
-          <polygon points="267,95 278,88 278,94 267,101" fill="#c2410c" />
+          <g className="iso-scene-part iso-scene-part--streaks">
+            <polygon points="255,88 266,81 278,88 267,95" fill="#f97316" opacity=".95" />
+            <polygon points="255,88 267,95 267,101 255,94" fill="#9a3412" />
+            <polygon points="267,95 278,88 278,94 267,101" fill="#c2410c" />
+          </g>
         </g>
       </svg>
     </div>

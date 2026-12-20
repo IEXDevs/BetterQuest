@@ -37,6 +37,10 @@ test('lifecycle pages use polished React Bits compositions and concise actions',
   assert.match(page, /What you lose/);
   assert.match(page, /LossIsoScene/);
   assert.match(page, /lifecycle-loss-list/);
+  assert.match(page, /iso-scene-part--assignments/);
+  assert.match(page, /iso-scene-part--streaks/);
+  assert.match(page, /iso-scene-part--notes/);
+  assert.match(page, /iso-scene-part--tools/);
   assert.match(page, /Assignment deadlines and progress/);
   assert.match(page, /Streaks and freezes/);
   assert.match(page, /Saved questions/);
@@ -76,7 +80,14 @@ test('site routing and lifecycle CSS respect clean paths and viewport boundaries
   assert.match(config, /uninstall: resolve\(__dirname, 'uninstall\/index\.html'\)/);
   assert.match(styles, /\.lifecycle-main[\s\S]*overflow: clip/);
   assert.match(styles, /@keyframes lifecycle-iso-scene-float/);
+  assert.match(styles, /@keyframes lifecycle-iso-focus-assignments/);
+  assert.match(styles, /@keyframes lifecycle-iso-focus-streaks/);
+  assert.match(styles, /@keyframes lifecycle-iso-focus-notes/);
+  assert.match(styles, /@keyframes lifecycle-iso-focus-tools/);
+  assert.match(styles, /@keyframes lifecycle-loss-liquid-cycle/);
+  assert.match(styles, /\.lifecycle-loss-list li:nth-child\(4\) \{ --loss-delay: 9\.6s; \}/);
   assert.match(styles, /\.lifecycle-loss-list/);
+  assert.match(styles, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.iso-scene-part[\s\S]*animation: none !important/);
   assert.match(styles, /\.lifecycle-grid[\s\S]*width: min\(1180px, calc\(100% - 3rem\)\)/);
   assert.match(styles, /@media \(max-width: 640px\)[\s\S]*\.lifecycle-actions[\s\S]*flex-direction: column/);
 });
