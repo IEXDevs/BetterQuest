@@ -43,7 +43,10 @@ export function LiquidEther({
       if (ctx) ctx.scale(dpr, dpr);
     };
 
-    const observer = new ResizeObserver(() => resize());
+    const observer = new ResizeObserver(() => {
+      resize();
+      if (reduceMotion.matches) requestAnimationFrame(render);
+    });
     observer.observe(container);
     resize();
 
