@@ -37,14 +37,20 @@ test('lifecycle pages use polished React Bits compositions and concise actions',
   assert.match(page, /What you lose/);
   assert.match(page, /What you get/);
   assert.match(page, /QuestStage/);
-  assert.match(page, /quest-card--\$\{feature\.key\}/);
+  const stage = await read('web/src/components/QuestStage.tsx');
+  assert.ok(page.includes('FEATURES[cycle.activeIndex]?.key'));
+  assert.ok(stage.includes('data-removed={removed}'));
+  for (const part of ['quest-streak', 'quest-slip', 'quest-bookmark', 'quest-date', 'quest-knob']) {
+    assert.ok(stage.includes(part));
+  }
+  assert.ok(stage.includes('quest-link'));
+  assert.ok(!stage.includes('quest-fire'));
   assert.match(page, /key: 'deadlines'/);
   assert.match(page, /key: 'streaks'/);
   assert.match(page, /key: 'saved'/);
   assert.match(page, /key: 'calendar'/);
   assert.match(page, /key: 'tools'/);
-  assert.match(page, /quest-card-x/);
-  assert.match(page, /stage-pin\$\{install \? ' is-pinned' : ' is-gone'\}/);
+  assert.ok(page.includes("removed={kind === \"uninstall\"}"));
   assert.match(page, /VaseMarker/);
   assert.match(page, /vase-liquid/);
   assert.doesNotMatch(page, /vase-wave/);
@@ -64,21 +70,21 @@ test('install page asks the user to pin, keep it on, and use Quest', async () =>
 
   assert.match(page, /Pin BetterQuest to Chrome/);
   assert.match(page, /puzzle-piece menu/);
-  assert.match(page, /Turn it on and leave it on/);
-  assert.match(page, /Keep it enabled in Chrome/);
-  assert.match(page, /Use it on Quest/);
-  assert.match(page, /Open Quest and sign in as usual/);
+  assert.match(page, /Keep BetterQuest on/);
+  assert.match(page, /It runs automatically on Quest student pages/);
+  assert.match(page, /Sign in to Quest/);
+  assert.match(page, /Use your usual UT account/);
 });
 
 test('uninstall page spells out detailed losses and the reinstall reason', async () => {
   const page = await read('web/src/pages/LifecyclePage.tsx');
 
-  assert.match(page, /Gone: every open assignment across your courses, laid out with due dates and progress\./);
-  assert.match(page, /Gone: your daily streak, week history, and the freezes that protect a busy day\./);
-  assert.match(page, /Gone: bookmarked questions, their links, and your private notes\./);
-  assert.match(page, /Gone: daily due-date updates in your Google Calendar\./);
-  assert.match(page, /Gone: dark Quest pages, smoother PDF zoom, and the cleaner layout\./);
-  assert.match(page, /One click to reinstall, with no setup and no new account\./);
+  assert.match(page, /Check each course separately for due dates\./);
+  assert.match(page, /Daily streak tracking and freezes stop\./);
+  assert.match(page, /Bookmarks and private notes leave the Quest view\./);
+  assert.match(page, /Google Calendar stops receiving deadline updates\./);
+  assert.match(page, /Quest returns to its usual theme and PDF viewer\./);
+  assert.match(page, /Use your existing Quest sign-in\./);
 });
 
 test('thank-you and uninstall documents are crawlable and concise', async () => {
@@ -88,12 +94,12 @@ test('thank-you and uninstall documents are crawlable and concise', async () => 
   assert.match(thankYou, /<title>Installed \| BetterQuest<\/title>/);
   assert.match(thankYou, /You're ready for Quest\./);
   assert.match(thankYou, /Pin BetterQuest to Chrome/);
-  assert.match(thankYou, /Turn it on and leave it on/);
+  assert.match(thankYou, /Keep BetterQuest on/);
   assert.match(thankYou, /https:\/\/quest\.cns\.utexas\.edu\/student\//);
   assert.match(uninstall, /<title>Removed \| BetterQuest<\/title>/);
   assert.match(uninstall, /Bring your Quest tools back\./);
   assert.match(uninstall, /Reinstall BetterQuest/);
-  assert.match(uninstall, /Gone: bookmarked questions, their links, and your private notes\./);
+  assert.match(uninstall, /Bookmarks and private notes leave the Quest view\./);
   assert.match(uninstall, /chromewebstore\.google\.com\/detail\/betterquest\/haifocmambbdnmklhpjaclhehcmfhpoj/);
   assert.doesNotMatch(`${thankYou}\n${uninstall}`, /—|–/);
 });
@@ -121,14 +127,42 @@ test('lifecycle motion controls are accessible and the scene truly pauses', asyn
   assert.match(page, /<LiquidEther[\s\S]{0,260}paused=\{paused\}/);
   assert.match(page, /new URLSearchParams\(window\.location\.search\)\.get\('at'\)/);
   assert.match(styles, /\.timeline-pause\[data-paused="true"\]/);
-  assert.match(styles, /@container stage \(max-width: 660px\)/);
+  assert.match(styles, /@container stage \(width < 33rem\)/);
   assert.match(styles, /\.lifecycle-cta:focus-visible \{ outline: 2px solid #e9d5ff; outline-offset: 4px; \}/);
   assert.match(styles, /html\[data-theme="light"\] \.lifecycle-cta:focus-visible \{ outline-color: #4c1d95; \}/);
-  assert.match(styles, /\.lifecycle-visual\.is-paused \.stage-cube \{ animation-play-state: paused; \}/);
+  assert.ok(styles.includes('.lifecycle-visual.is-paused .quest-model * { animation-play-state: paused !important; }'));
   assert.match(blurText, /window\.matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches/);
   assert.match(animatedContent, /prefers-reduced-motion: reduce[\s\S]*visibility: 'visible'/);
   assert.match(liquidEther, /pausedRef/);
   assert.match(pixelCard, /pausedRef/);
+});
+
+test('lifecycle step list supports roving keyboard navigation and a rolling step counter', async () => {
+  const page = await read('web/src/pages/LifecyclePage.tsx');
+  const roll = await read('web/src/components/RollingStepCount.tsx');
+  const styles = await read('web/src/styles.css');
+
+  assert.match(page, /tabIndex=\{rovingIndex === index \? 0 : -1\}/);
+  assert.match(page, /onKeyDown=\{handleListKeys\}/);
+  assert.match(page, /event\.key === 'ArrowDown'/);
+  assert.match(page, /event\.key === 'ArrowUp'/);
+  assert.match(page, /event\.key === 'Home'/);
+  assert.match(page, /event\.key === 'End'/);
+  assert.match(page, /RollingStepCount/);
+  assert.match(page, /readStaticCycle\(count, index\)/);
+  assert.match(page, /readStaticCycle\(count, -1\)/);
+  assert.match(roll, /cubic-bezier\(\.65,0,\.25,1\)/);
+  assert.match(roll, /visually-hidden/);
+  assert.match(styles, /\.roll-slot/);
+  assert.match(styles, /font-variant-numeric: tabular-nums/);
+  assert.match(styles, /@media \(hover: hover\)/);
+});
+
+test('lifecycle timeline stops its frame loop while paused', async () => {
+  const page = await read('web/src/pages/LifecyclePage.tsx');
+
+  assert.match(page, /if \(paused\) return;/);
+  assert.match(page, /\[count, reducedMotion, frozenAt, paused\]/);
 });
 
 test('site routing and lifecycle CSS respect clean paths and viewport boundaries', async () => {
@@ -141,13 +175,16 @@ test('site routing and lifecycle CSS respect clean paths and viewport boundaries
   assert.match(config, /uninstall: resolve\(__dirname, 'uninstall\/index\.html'\)/);
   assert.match(styles, /\.lifecycle-main[\s\S]*overflow: clip/);
   assert.match(styles, /\.lifecycle-stage/);
-  assert.match(styles, /\.quest-card-x i/);
+  assert.match(styles, /@keyframes crumble-bit/);
+  assert.match(styles, /data-assemble="true"[\s\S]*?crumble-bit .*reverse both/);
+  assert.match(styles, /crumble-cell .*reverse both/);
+  assert.ok(styles.includes('mask-image: url("#quest-loss")'));
   assert.doesNotMatch(styles, /vase-wave/);
   assert.match(styles, /\.vase-liquid/);
   assert.match(styles, /\.bullet-stream-liquid/);
   assert.match(styles, /--marker-w: 2\.2rem/);
   assert.match(styles, /\.lifecycle-bullets/);
-  assert.match(styles, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.quest-card-added[\s\S]*animation: none !important/);
+  assert.match(styles, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.quest-model[\s\S]*animation: none !important/);
   assert.match(styles, /\.lifecycle-grid[\s\S]*width: min\(1320px, calc\(100% - 3rem\)\)/);
-  assert.match(styles, /@media \(max-width: 640px\)[\s\S]*\.lifecycle-actions[\s\S]*flex-direction: column/);
+  assert.match(styles, /@media \(width < 40em\)[\s\S]*\.lifecycle-actions[\s\S]*flex-direction: column/);
 });

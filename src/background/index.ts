@@ -10,6 +10,10 @@ const subscribers = new Set<chrome.runtime.Port>();
 const SCAN_TIMEOUT_MS = 45_000;
 const SCAN_POLL_MS = 400;
 
+chrome.action.onClicked.addListener(() => {
+  void chrome.tabs.create({ url: QUEST_ORIGIN + '/student/' }).catch(() => undefined);
+});
+
 chrome.runtime.onInstalled.addListener(details => {
   if (details.reason !== 'install') return;
   void chrome.tabs.create({ url: INSTALL_THANK_YOU_URL, active: true }).catch(() => undefined);
@@ -20,6 +24,19 @@ try {
     void chrome.runtime.lastError;
   });
 } catch { /* Lifecycle setup must not interrupt command handling. */ }
+
+// The install page may read one boolean. Never forward web messages to the
+// Quest command handler or expose course data outside the extension.
+chrome.runtime.onMessageExternal.addListener((message: unknown, sender, reply) => {
+  if (message !== 'betterquest:toolbar' || sender.id || sender.frameId !== 0 || !sender.url) return;
+  const url = new URL(sender.url);
+  if (url.origin + url.pathname.replace(/\/$/, '') !== INSTALL_THANK_YOU_URL) return;
+  chrome.action.getUserSettings().then(
+    settings => reply({ pinned: settings.isOnToolbar ?? null }),
+    () => reply({ pinned: null }),
+  );
+  return true;
+});
 
 chrome.runtime.onConnect.addListener(port => {
   if (port.name !== 'betterquest:changes' || port.sender?.id !== chrome.runtime.id ||

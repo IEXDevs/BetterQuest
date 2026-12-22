@@ -4,6 +4,9 @@
   "version": "1.2.513",
   "description": "A polished Quest workspace with assignment tracking, response tools, dark mode, and local bookmarks.",
   "minimum_chrome_version": "120",
+  "externally_connectable": {
+    "matches": ["https://betterquest.iexdevs.com/*"]
+  },
   "permissions": [
     "storage"
   ],

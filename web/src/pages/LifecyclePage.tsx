@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import AnimatedContent from '../bits/AnimatedContent';
 import BlurText from '../bits/BlurText';
 import LiquidEther from '../bits/LiquidEther';
 import PixelCard from '../bits/PixelCard';
+import { QuestStage } from '../components/QuestStage';
 import { Brand } from '../components/Brand';
+import { RollingStepCount } from '../components/RollingStepCount';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { EXTENSION_INSTALL_URL } from '../content/links';
 
@@ -13,52 +15,34 @@ const FEATURES = [
   {
     key: 'deadlines',
     title: 'Deadlines in one view',
-    gainDetail: 'Every open assignment across your courses, with due dates and progress.',
-    lossDetail: 'Gone: every open assignment across your courses, laid out with due dates and progress.',
-    cardLabel: 'Deadlines',
-    meta: '3 open',
+    gainDetail: 'See due dates and progress across courses.',
+    lossDetail: 'Check each course separately for due dates.',
   },
   {
     key: 'streaks',
     title: 'Streaks and freezes',
-    gainDetail: 'A daily streak for showing up, with freezes for the busy days.',
-    lossDetail: 'Gone: your daily streak, week history, and the freezes that protect a busy day.',
-    cardLabel: 'Streaks',
-    meta: '',
+    gainDetail: 'Answer a question to keep your streak.',
+    lossDetail: 'Daily streak tracking and freezes stop.',
   },
   {
     key: 'saved',
     title: 'Saved questions and notes',
     gainDetail: 'Bookmark any question with its link and a private note.',
-    lossDetail: 'Gone: bookmarked questions, their links, and your private notes.',
-    cardLabel: 'Saved',
-    meta: '',
+    lossDetail: 'Bookmarks and private notes leave the Quest view.',
   },
   {
     key: 'calendar',
     title: 'Google Calendar sync',
     gainDetail: 'Due dates update in your Google Calendar every day.',
-    lossDetail: 'Gone: daily due-date updates in your Google Calendar.',
-    cardLabel: 'Calendar',
-    meta: 'Daily',
+    lossDetail: 'Google Calendar stops receiving deadline updates.',
   },
   {
     key: 'tools',
     title: 'Dark mode and PDF tools',
-    gainDetail: 'Zoom PDFs, switch to dark mode, and strip clutter from Quest.',
-    lossDetail: 'Gone: dark Quest pages, smoother PDF zoom, and the cleaner layout.',
-    cardLabel: 'Quest tools',
-    meta: 'On',
+    gainDetail: 'Zoom in on PDFs or switch Quest to dark mode.',
+    lossDetail: 'Quest returns to its usual theme and PDF viewer.',
   },
 ] as const;
-
-const DUST_MOTES = Array.from({ length: 20 }, (_, index) => ({
-  x: 8 + ((index * 31 + 7) % 84),
-  y: 10 + ((index * 43 + 11) % 78),
-  dx: ((index % 5) - 2) * 2.4 + (index % 2 ? 2 : -2),
-  dy: -1.6 - (index % 4) * 1.9,
-  rot: (index % 2 ? 1 : -1) * (28 + (index % 5) * 16),
-}));
 
 const SAD_FACE_ROWS = [
   '..#######..',
@@ -110,7 +94,6 @@ function SadFaceWall() {
   );
 }
 
-type FeatureKey = (typeof FEATURES)[number]['key'];
 type LifecycleKind = 'install' | 'uninstall';
 
 type StepCopy = { title: string; detail: string };
@@ -131,22 +114,22 @@ const COPY: Record<LifecycleKind, LifecycleCopy> = {
   install: {
     status: 'Installed',
     title: "You're ready for Quest.",
-    lede: 'Thanks for adding BetterQuest. Pin it, keep it on, and Quest starts working the way you want.',
+    lede: 'BetterQuest brings your deadlines, streaks and notes into Quest.',
     primaryLabel: 'Open Quest',
     primaryHref: QUEST_STUDENT_URL,
     visualTitle: 'What you get',
     setup: [
       {
         title: 'Pin BetterQuest to Chrome',
-        detail: "Open the puzzle-piece menu in Chrome's toolbar and pin BetterQuest so it's always one click away.",
+        detail: "Pin BetterQuest in Chrome’s puzzle-piece menu.",
       },
       {
-        title: 'Turn it on and leave it on',
-        detail: 'BetterQuest is on by default. Keep it enabled in Chrome and leave it on for every Quest page.',
+        title: 'Keep BetterQuest on',
+        detail: 'It runs automatically on Quest student pages.',
       },
       {
-        title: 'Use it on Quest',
-        detail: 'Open Quest and sign in as usual. Deadlines, streaks, and saved questions appear as you browse.',
+        title: 'Sign in to Quest',
+        detail: 'Use your usual UT account.',
       },
     ],
     bullets: FEATURES.map(({ title, gainDetail }) => ({ title, detail: gainDetail })),
@@ -154,14 +137,12 @@ const COPY: Record<LifecycleKind, LifecycleCopy> = {
   uninstall: {
     status: 'Removed from Chrome',
     title: 'Bring your Quest tools back.',
-    lede: 'Quest is back to its default self: deadlines scattered across courses, no streak, no saved questions. Reinstall in one click and pick up where you left off.',
+    lede: 'You can still use Quest. Reinstall BetterQuest for assignment tracking, saved questions and calendar sync.',
     primaryLabel: 'Reinstall BetterQuest',
     primaryHref: EXTENSION_INSTALL_URL,
     visualTitle: 'What you lose',
     reasons: [
-      'One click to reinstall, with no setup and no new account.',
-      'Works on every Quest student page as soon as it is added.',
-      'Still free, still private, still never touches your answers.',
+      'Use your existing Quest sign-in.',
     ],
     bullets: FEATURES.map(({ title, lossDetail }) => ({ title, detail: lossDetail })),
   },
@@ -194,8 +175,6 @@ type Cycle = {
   holding: boolean;
   markers: MarkerState[];
   streams: StreamState[];
-  beats: number[];
-  done: number;
 };
 
 const STILL_MARKER: MarkerState = {
@@ -216,15 +195,22 @@ function easeInOutCubic(value: number) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
-function readStillCycle(count: number): Cycle {
+function readStaticCycle(count: number, activeIndex: number): Cycle {
   return {
-    activeIndex: -1,
+    activeIndex,
     holding: true,
-    markers: Array.from({ length: count }, () => ({ ...STILL_MARKER, result: 1, complete: true })),
+    markers: Array.from({ length: count }, (_, index) => ({
+      ...STILL_MARKER,
+      result: 1,
+      complete: true,
+      active: index === activeIndex,
+    })),
     streams: Array.from({ length: Math.max(0, count - 1) }, () => ({ head: 0, tail: 0 })),
-    beats: Array.from({ length: count }, () => 1),
-    done: 1,
   };
+}
+
+function readStillCycle(count: number): Cycle {
+  return readStaticCycle(count, -1);
 }
 
 function readCycle(elapsedMs: number, count: number): Cycle {
@@ -247,8 +233,6 @@ function readCycle(elapsedMs: number, count: number): Cycle {
         complete: keep > 0.02,
       })),
       streams: Array.from({ length: Math.max(0, count - 1) }, () => ({ head: 0, tail: 0 })),
-      beats: Array.from({ length: count }, () => keep),
-      done: keep,
     };
   }
 
@@ -297,13 +281,7 @@ function readCycle(elapsedMs: number, count: number): Cycle {
     return { head, tail };
   });
 
-  const beats = Array.from({ length: count }, (_, index) => {
-    if (index < activeIndex) return 1;
-    if (index === activeIndex) return easeInOutCubic(clamp01((t - 0.08) / 0.5));
-    return 0;
-  });
-
-  return { activeIndex, holding: false, markers, streams, beats, done: 1 };
+  return { activeIndex, holding: false, markers, streams };
 }
 
 function useReducedMotion() {
@@ -330,7 +308,7 @@ function useFeatureCycle(count: number, reducedMotion: boolean) {
     return Number.isFinite(parsed) ? parsed : null;
   });
   const [paused, setPaused] = useState(false);
-  const pausedRef = useRef(false);
+  const [jumpTick, setJumpTick] = useState(0);
   const elapsedRef = useRef(frozenAt ?? 0);
   const [cycle, setCycle] = useState<Cycle>(() =>
     (reducedMotion ? readStillCycle(count) : readCycle(frozenAt ?? 0, count)));
@@ -345,33 +323,33 @@ function useFeatureCycle(count: number, reducedMotion: boolean) {
       setCycle(readCycle(frozenAt, count));
       return;
     }
+    // Paused means no loop at all: the effect tears down its requestAnimationFrame and
+    // restarts from the held elapsed time when playback resumes.
+    if (paused) return;
 
     let frame = 0;
     let last = performance.now();
     const tick = (now: number) => {
       const delta = Math.min(64, Math.max(0, now - last));
       last = now;
-      if (!pausedRef.current) {
-        elapsedRef.current += delta;
-        setCycle(readCycle(elapsedRef.current, count));
-      }
+      elapsedRef.current += delta;
+      setCycle(readCycle(elapsedRef.current, count));
       frame = requestAnimationFrame(tick);
     };
 
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [count, reducedMotion, frozenAt]);
+  }, [count, reducedMotion, frozenAt, paused]);
 
   const togglePaused = () => {
-    pausedRef.current = !pausedRef.current;
-    setPaused(pausedRef.current);
+    setPaused((value) => !value);
   };
 
   const selectStep = (index: number) => {
-    pausedRef.current = false;
     setPaused(false);
+    setJumpTick((value) => value + 1);
     if (reducedMotion) {
-      setCycle(readCycle(index * STEP_MS, count));
+      setCycle(readStaticCycle(count, index));
       return;
     }
     const totalMs = count * STEP_MS + HOLD_MS;
@@ -380,256 +358,7 @@ function useFeatureCycle(count: number, reducedMotion: boolean) {
     setCycle(readCycle(elapsedRef.current, count));
   };
 
-  return { cycle, paused, togglePaused, selectStep };
-}
-
-function FeatureIcon({ feature }: { feature: FeatureKey }) {
-  if (feature === 'deadlines') {
-    return (
-      <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
-        <path d="M5 6.5h4M5 12h4M5 17.5h4" />
-        <path d="M12 6.5h7M12 12h7M12 17.5h5" />
-      </svg>
-    );
-  }
-  if (feature === 'streaks') {
-    return (
-      <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
-        <path d="M12 21c4 0 6-2.3 6-5.4 0-4.1-3.2-5.7-3.3-9.6-2.8 1.5-4.1 4-3.8 7-1.2-.5-2-1.5-2.2-3.2C6.6 11.1 6 13 6 15.3 6 18.6 8.4 21 12 21Z" />
-      </svg>
-    );
-  }
-  if (feature === 'saved') {
-    return (
-      <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
-        <path d="M7 4h10v16l-5-3.3L7 20Z" />
-      </svg>
-    );
-  }
-  if (feature === 'calendar') {
-    return (
-      <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
-        <rect x="4" y="5.5" width="16" height="14" rx="2.5" />
-        <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
-      <path d="M4 8h9M17 8h3M4 16h3M11 16h9" />
-      <circle cx="14" cy="8" r="2" />
-      <circle cx="8" cy="16" r="2" />
-    </svg>
-  );
-}
-
-function CardBody({ feature }: { feature: FeatureKey }) {
-  if (feature === 'deadlines') {
-    return (
-      <div className="card-deadlines">
-        <div className="deadline-row">
-          <span className="deadline-code">M 408D</span>
-          <span className="deadline-name">Sequences &amp; series</span>
-          <span className="deadline-time">Fri 10:00 PM</span>
-        </div>
-        <div className="deadline-row">
-          <span className="deadline-code">CH 301</span>
-          <span className="deadline-name">Thermochemistry</span>
-          <span className="deadline-time">Mon 11:59 PM</span>
-        </div>
-        <div className="deadline-meter">
-          <span><i /></span>
-          <em>2 of 5 done</em>
-        </div>
-      </div>
-    );
-  }
-  if (feature === 'streaks') {
-    return (
-      <div className="card-streaks">
-        <div className="streak-week" aria-hidden="true">
-          {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, index) => (
-            <span key={`${day}-${index}`} className={index < 5 ? 'is-lit' : undefined}>{day}</span>
-          ))}
-        </div>
-        <div className="streak-meta">
-          <strong>12 day streak</strong>
-          <span>Freeze ready</span>
-        </div>
-      </div>
-    );
-  }
-  if (feature === 'saved') {
-    return (
-      <div className="card-saved">
-        <small>M 408D · Homework 5</small>
-        <strong>Question 7</strong>
-        <p>Review the ratio test before office hours.</p>
-        <span className="saved-tag">Saved</span>
-      </div>
-    );
-  }
-  if (feature === 'calendar') {
-    return (
-      <div className="card-calendar">
-        <div className="calendar-event"><em>FRI 10:00 PM</em><span>Sequences &amp; series</span></div>
-        <div className="calendar-event"><em>MON 11:59 PM</em><span>Thermochemistry</span></div>
-        <small>Updates daily · betterquest.ics</small>
-      </div>
-    );
-  }
-  return (
-    <div className="card-tools">
-      <span className="tools-pdf"><i /></span>
-      <div className="tools-chips">
-        <span>Dark mode</span>
-        <span>PDF zoom</span>
-        <span>Cleaner pages</span>
-      </div>
-    </div>
-  );
-}
-
-function FeatureCard({
-  feature,
-  kind,
-  beat,
-}: {
-  feature: (typeof FEATURES)[number];
-  kind: LifecycleKind;
-  beat: number;
-}) {
-  const install = kind === 'install';
-  const amount = clamp01(beat);
-  const added = install ? clamp01((amount - 0.55) / 0.45) : 0;
-  const xDraw = install ? 0 : clamp01((amount - 0.14) / 0.26);
-  const dust = install ? 0 : clamp01((amount - 0.28) / 0.5);
-  const dustOpacity = dust > 0 && dust < 1 ? Math.sin(Math.PI * dust) : 0;
-  const ring = install ? 0 : clamp01((amount - 0.08) / 0.42);
-  const ringOpacity = ring > 0 && ring < 1 ? Math.sin(Math.PI * ring) * 0.8 : 0;
-
-  return (
-    <article
-      className={`quest-card quest-card--${feature.key}${install ? ' is-gaining' : ' is-removing'}`}
-      style={{ '--beat': amount } as CSSProperties}
-    >
-      <div className="quest-card-content">
-        <header className="quest-card-head">
-          <span className="quest-card-icon"><FeatureIcon feature={feature.key} /></span>
-          <strong>{feature.cardLabel}</strong>
-          {feature.meta ? <span className="quest-card-meta">{feature.meta}</span> : null}
-        </header>
-        <CardBody feature={feature.key} />
-      </div>
-      {install ? (
-        <span
-          className="quest-card-added"
-          aria-hidden="true"
-          style={{ opacity: added, transform: `scale(${0.6 + added * 0.4})` }}
-        >
-          <svg viewBox="0 0 24 24">
-            <path pathLength={1} d="M5 12.5 10 17.5 19 7" style={{ strokeDashoffset: 1 - added }} />
-          </svg>
-        </span>
-      ) : (
-        <span className="quest-card-x" aria-hidden="true" style={{ opacity: amount > 0.01 ? 1 : 0 }}>
-          <span
-            className="quest-card-x-ring"
-            style={{ opacity: ringOpacity, transform: `scale(${0.4 + ring * 1.5})` }}
-          />
-          <span
-            className="quest-card-x-badge"
-            style={{
-              opacity: clamp01(amount * 4),
-              transform: `scale(${0.55 + 0.45 * clamp01(amount * 3.5)})`,
-            }}
-          >
-            <svg viewBox="0 0 24 24">
-              <path
-                pathLength={1}
-                d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5"
-                style={{ strokeDashoffset: 1 - xDraw }}
-              />
-            </svg>
-          </span>
-          <span className="quest-card-x-dust">
-            {DUST_MOTES.map((mote, index) => (
-              <i
-                key={index}
-                style={{
-                  left: `${mote.x}%`,
-                  top: `${mote.y}%`,
-                  opacity: dustOpacity,
-                  transform: `translate(${mote.dx * dust}px, ${mote.dy * dust}px) scale(${1 - 0.6 * dust}) rotate(${mote.rot * dust}deg)`,
-                }}
-              />
-            ))}
-          </span>
-        </span>
-      )}
-    </article>
-  );
-}
-
-function StageCube({ className }: { className: string }) {
-  return (
-    <svg className={`stage-cube ${className}`} viewBox="0 0 44 50" aria-hidden="true" focusable="false">
-      <path className="stage-cube-top" d="M22 2 42 13 22 24 2 13Z" />
-      <path className="stage-cube-left" d="M2 13 22 24v24L2 37Z" />
-      <path className="stage-cube-right" d="M42 13 22 24v24l20-11Z" />
-    </svg>
-  );
-}
-
-function QuestStage({ kind, cycle }: { kind: LifecycleKind; cycle: Cycle }) {
-  const install = kind === 'install';
-  return (
-    <>
-      <div className={`stage-iso stage-iso--${kind}`} aria-hidden="true">
-        <span className="stage-iso-grid" />
-        <StageCube className="stage-cube-a" />
-        <StageCube className="stage-cube-b" />
-        <StageCube className="stage-cube-c" />
-      </div>
-      <div className={`stage-browser stage-browser--${kind}`} aria-hidden="true">
-        <div className="stage-browser-bar">
-          <span className="stage-browser-dots"><i /><i /><i /></span>
-          <span className="stage-browser-url">quest.cns.utexas.edu/student</span>
-          <span className="stage-browser-tools">
-            <svg className="stage-puzzle" viewBox="0 0 24 24">
-              <path d="M10 4a2 2 0 1 1 4 0h3a1 1 0 0 1 1 1v3a2 2 0 1 1 0 4v3a1 1 0 0 1-1 1h-3a2 2 0 1 0-4 0H7a1 1 0 0 1-1-1v-3a2 2 0 1 0 0-4V5a1 1 0 0 1 1-1Z" />
-            </svg>
-            <span className={`stage-pin${install ? ' is-pinned' : ' is-gone'}`}>
-              <img src="/brand/BetterQuestFavicon.svg" alt="" width={20} height={20} />
-              {!install ? (
-                <svg className="stage-pin-x" viewBox="0 0 24 24" aria-hidden="true">
-                  <path pathLength={1} d="M7 7 17 17M17 7 7 17" />
-                </svg>
-              ) : null}
-            </span>
-          </span>
-        </div>
-        <div className="stage-quest">
-          <aside className="stage-rail">
-            <span className="is-current">M 408D</span>
-            <span>CH 301</span>
-            <span>PHY 303K</span>
-          </aside>
-          <div className="stage-quest-main">
-            <div className="stage-quest-head">
-              <strong>My Quest</strong>
-              <span className="stage-quest-term">Fall 2026</span>
-            </div>
-            <div className="quest-card-grid">
-              {FEATURES.map((feature, index) => (
-                <FeatureCard key={feature.key} feature={feature} kind={kind} beat={cycle.beats[index]} />
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    </>
-  );
+  return { cycle, paused, togglePaused, selectStep, jumpTick };
 }
 
 const MARKER_SIZE = 40;
@@ -742,7 +471,10 @@ function PrimaryAction({
       >
         <span className="lifecycle-cta-glow" aria-hidden="true" />
         <span className="lifecycle-cta-sheen" aria-hidden="true" />
-        <span className="lifecycle-cta-label">{label}</span>
+        <span className="lifecycle-cta-label">
+          {label}
+          <span className="visually-hidden"> (opens in a new tab)</span>
+        </span>
         <span className="lifecycle-cta-icon" aria-hidden="true">
           <svg viewBox="0 0 20 20" focusable="false">
             <path d="M5.5 14.5 14.5 5.5" />
@@ -764,26 +496,35 @@ function PauseIcon({ paused }: { paused: boolean }) {
   );
 }
 
-function LifecycleVisual({
-  kind,
-  copy,
-  cycle,
-  paused,
-  onTogglePause,
-  onSelectStep,
-  reducedMotion,
-}: {
+function LifecycleVisual({ kind, copy, reducedMotion }: {
   kind: LifecycleKind;
   copy: LifecycleCopy;
-  cycle: Cycle;
-  paused: boolean;
-  onTogglePause: () => void;
-  onSelectStep: (index: number) => void;
   reducedMotion: boolean;
 }) {
   const count = copy.bullets.length;
+  const { cycle, paused, togglePaused: onTogglePause, selectStep: onSelectStep, jumpTick } = useFeatureCycle(count, reducedMotion);
   const activeNumber = cycle.activeIndex >= 0 ? cycle.activeIndex + 1 : count;
   const stageRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  const triggerRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  // Roving tabindex: the step list is one tab stop, arrows move inside it, Enter or Space jumps.
+  const [rovingIndex, setRovingIndex] = useState(0);
+  const [announcement, setAnnouncement] = useState('');
+  const [jumping, setJumping] = useState(false);
+
+  useEffect(() => {
+    if (cycle.activeIndex < 0) return;
+    if (listRef.current?.contains(document.activeElement)) return;
+    setRovingIndex(cycle.activeIndex);
+  }, [cycle.activeIndex]);
+
+  useEffect(() => {
+    if (!jumpTick || reducedMotion) return;
+    setJumping(true);
+    const timer = window.setTimeout(() => setJumping(false), 320);
+    return () => window.clearTimeout(timer);
+  }, [jumpTick, reducedMotion]);
+
   const tiltStage = (event: ReactPointerEvent<HTMLDivElement>) => {
     const el = stageRef.current;
     if (!el || reducedMotion || event.pointerType === 'touch') return;
@@ -800,10 +541,37 @@ function LifecycleVisual({
     el.style.setProperty('--stage-ry', '0deg');
     el.style.setProperty('--stage-rx', '0deg');
   };
+
+  const handleTogglePause = () => {
+    const nextPaused = !paused;
+    onTogglePause();
+    setAnnouncement(nextPaused ? 'Animation paused' : 'Animation playing');
+  };
+
+  const handleSelectStep = (index: number) => {
+    setRovingIndex(index);
+    onSelectStep(index);
+    setAnnouncement(`Showing step ${index + 1} of ${count}: ${copy.bullets[index].title}`);
+  };
+
+  const handleListKeys = (event: ReactKeyboardEvent<HTMLOListElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    let next: number | null = null;
+    if (event.key === 'ArrowDown') next = (rovingIndex + 1) % count;
+    else if (event.key === 'ArrowUp') next = (rovingIndex - 1 + count) % count;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = count - 1;
+    if (next === null) return;
+    event.preventDefault();
+    setRovingIndex(next);
+    triggerRefs.current[next]?.focus();
+  };
+
   const stageClass = [
     'lifecycle-stage',
     cycle.holding ? 'is-resting' : '',
     paused ? 'is-paused' : '',
+    jumping && !reducedMotion ? 'is-jumping' : '',
   ].filter(Boolean).join(' ');
   const visualClass = [
     'lifecycle-visual',
@@ -811,6 +579,7 @@ function LifecycleVisual({
     paused ? 'is-paused' : '',
   ].join(' ');
   const stepsId = `lifecycle-steps-${kind}`;
+  const hintId = `lifecycle-steps-hint-${kind}`;
   const titleId = `lifecycle-title-${kind}`;
 
   return (
@@ -839,21 +608,20 @@ function LifecycleVisual({
               paused={paused}
             />
           </div>
-          <QuestStage kind={kind} cycle={cycle} />
+          <QuestStage feature={FEATURES[cycle.activeIndex]?.key ?? "rest"} removed={kind === "uninstall"} />
+          {paused ? <span className="stage-paused" aria-hidden="true">Paused</span> : null}
         </div>
 
         <div className="lifecycle-timeline">
           <div className="timeline-head">
             <strong id={titleId}>{copy.visualTitle}</strong>
             <div className="timeline-tools">
-              <span className="timeline-count" aria-label={`Step ${activeNumber} of ${count}`}>
-                {activeNumber} / {count}
-              </span>
+              <RollingStepCount value={activeNumber} total={count} reducedMotion={reducedMotion} />
               {!reducedMotion ? (
                 <button
                   type="button"
                   className="timeline-pause"
-                  onClick={onTogglePause}
+                  onClick={handleTogglePause}
                   aria-controls={stepsId}
                   aria-label={paused ? 'Play animation' : 'Pause animation'}
                   data-paused={paused ? 'true' : 'false'}
@@ -865,7 +633,17 @@ function LifecycleVisual({
             </div>
           </div>
 
-          <ol id={stepsId} className={`lifecycle-bullets lifecycle-bullets--${kind}`} aria-labelledby={titleId}>
+          <p id={hintId} className="visually-hidden">
+            Use the arrow keys to move between steps. Press Enter to show a step.
+          </p>
+          <ol
+            ref={listRef}
+            id={stepsId}
+            className={`lifecycle-bullets lifecycle-bullets--${kind}`}
+            aria-labelledby={titleId}
+            aria-describedby={hintId}
+            onKeyDown={handleListKeys}
+          >
             {copy.bullets.map((step, index) => {
               const marker = cycle.markers[index];
               const stream = cycle.streams[index];
@@ -882,12 +660,17 @@ function LifecycleVisual({
               return (
                 <li key={step.title} className={liClass || undefined}>
                   <button
+                    ref={(el) => {
+                      triggerRefs.current[index] = el;
+                    }}
                     type="button"
                     className="bullet-trigger"
+                    tabIndex={rovingIndex === index ? 0 : -1}
                     aria-current={marker.active ? 'step' : undefined}
-                    aria-label={`${step.title} (step ${index + 1} of ${count})`}
-                    onClick={() => onSelectStep(index)}
+                    onClick={() => handleSelectStep(index)}
+                    onFocus={() => setRovingIndex(index)}
                   >
+                    <span className="visually-hidden">Step {index + 1} of {count}. </span>
                     <span className="bullet-marker">
                       <VaseMarker kind={kind} index={index} marker={marker} />
                     </span>
@@ -914,20 +697,90 @@ function LifecycleVisual({
               );
             })}
           </ol>
+          <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+            {announcement}
+          </span>
         </div>
       </div>
     </PixelCard>
   );
 }
 
+function PinStep({ step }: { step: StepCopy }) {
+  const [pinned, setPinned] = useState<boolean | null>();
+
+  useEffect(() => {
+    const extensionId = EXTENSION_INSTALL_URL.split('/').pop()!;
+    let version = 0;
+    let timeout: number;
+    const check = () => {
+      if (document.hidden) return;
+      if (!window.chrome?.runtime?.sendMessage) {
+        setPinned(null);
+        return;
+      }
+      const request = ++version;
+      window.clearTimeout(timeout);
+      timeout = window.setTimeout(() => setPinned(null), 1500);
+      try {
+        chrome.runtime.sendMessage(extensionId, 'betterquest:toolbar', response => {
+          const failed = chrome.runtime.lastError;
+          if (version !== request) return;
+          window.clearTimeout(timeout);
+          setPinned(!failed && typeof response?.pinned === 'boolean' ? response.pinned : null);
+        });
+      } catch {
+        setPinned(null);
+      }
+    };
+    check();
+    const timer = window.setInterval(check, 2000);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => {
+      version++;
+      window.clearTimeout(timeout);
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
+    };
+  }, []);
+
+  return (
+    <li className="setup-pin" data-pin={pinned == null ? 'unknown' : String(pinned)} aria-live="polite">
+      <span className="setup-number" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          {pinned ? <path d="m5 12 5 5 10-10" /> : <path d="M8 3h8l-1 7 3 3v2H6v-2l3-3zM12 15v6" />}
+        </svg>
+      </span>
+      <span className="setup-copy" aria-hidden={pinned === true}>
+        <strong>{pinned == null ? (pinned === undefined ? 'Checking Chrome…' : 'Pin status unavailable') : step.title}</strong>
+        <span>{pinned === false ? 'Select the pin in Chrome’s puzzle-piece menu.' : step.detail}</span>
+      </span>
+      <span className="setup-copy" aria-hidden={!pinned}>
+        <strong>BetterQuest is pinned</strong>
+        <span>Open Quest from your toolbar anytime.</span>
+      </span>
+    </li>
+  );
+}
+
 export function LifecyclePage({ kind }: { kind: LifecycleKind }) {
   const copy = COPY[kind];
   const reducedMotion = useReducedMotion();
-  const { cycle, paused, togglePaused, selectStep } = useFeatureCycle(copy.bullets.length, reducedMotion);
+
+  const skipToContent = (event: ReactMouseEvent<HTMLAnchorElement>) => {
+    const heading = document.querySelector<HTMLElement>('.lifecycle-title');
+    if (!heading) return;
+    event.preventDefault();
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: 'start', behavior: reducedMotion ? 'auto' : 'smooth' });
+  };
 
   return (
     <>
-      <a className="skip-link" href="#main">Skip to content</a>
+      <a className="skip-link" href="#main" onClick={skipToContent}>Skip to content</a>
       <header className="lifecycle-topbar">
         <Brand subtitle={null} />
         <ThemeToggle />
@@ -935,7 +788,7 @@ export function LifecyclePage({ kind }: { kind: LifecycleKind }) {
       <main className="lifecycle-main" id="main">
         {kind === 'uninstall' ? <SadFaceWall /> : null}
         <section className={`lifecycle-grid lifecycle-grid--${kind}`}>
-          <AnimatedContent distance={26} duration={0.6} threshold={0.05} className="lifecycle-copy">
+          <AnimatedContent distance={14} duration={0.42} threshold={0.05} className="lifecycle-copy">
             <p className={`lifecycle-status lifecycle-status--${kind}`}>
               <StatusMark kind={kind} />
               {copy.status}
@@ -946,14 +799,20 @@ export function LifecyclePage({ kind }: { kind: LifecycleKind }) {
               className="lifecycle-title"
               animateBy="words"
               direction="top"
-              delay={80}
-              stepDuration={0.25}
+              delay={40}
+              stepDuration={0.26}
+              easing={(t) => 1 - Math.pow(1 - t, 3)}
+              animationFrom={{ opacity: 0, y: 12, filter: 'blur(3px)' }}
+              animationTo={[
+                { opacity: 0.9, y: 3, filter: 'blur(.75px)' },
+                { opacity: 1, y: 0, filter: 'blur(0px)' },
+              ]}
             />
             <p className="lifecycle-lede">{copy.lede}</p>
 
             {copy.setup ? (
               <ol className="lifecycle-setup">
-                {copy.setup.map((step, index) => (
+                {copy.setup.map((step, index) => index === 0 ? <PinStep key={step.title} step={step} /> : (
                   <li key={step.title}>
                     <span className="setup-number" aria-hidden="true">{index + 1}</span>
                     <span className="setup-copy">
@@ -987,16 +846,8 @@ export function LifecyclePage({ kind }: { kind: LifecycleKind }) {
             </div>
           </AnimatedContent>
 
-          <AnimatedContent distance={34} duration={0.7} delay={0.06} threshold={0.05} className="lifecycle-visual-wrap">
-            <LifecycleVisual
-              kind={kind}
-              copy={copy}
-              cycle={cycle}
-              paused={paused}
-              onTogglePause={togglePaused}
-              onSelectStep={selectStep}
-              reducedMotion={reducedMotion}
-            />
+          <AnimatedContent distance={12} duration={0.4} delay={0.08} threshold={0.05} className="lifecycle-visual-wrap">
+            <LifecycleVisual kind={kind} copy={copy} reducedMotion={reducedMotion} />
           </AnimatedContent>
         </section>
       </main>

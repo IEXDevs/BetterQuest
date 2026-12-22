@@ -1,10 +1,7 @@
 'use client';
 
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useLayoutEffect } from 'react';
 import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-
-gsap.registerPlugin(ScrollTrigger);
 
 interface AnimatedContentProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
@@ -50,7 +47,7 @@ const AnimatedContent: React.FC<AnimatedContentProps> = ({
 }) => {
   const ref = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
 
@@ -59,10 +56,11 @@ const AnimatedContent: React.FC<AnimatedContentProps> = ({
     if (typeof scrollerTarget === 'string') {
       scrollerTarget = document.querySelector(scrollerTarget);
     }
+    const scrollerEl = scrollerTarget instanceof Element ? scrollerTarget : null;
 
     const axis = direction === 'horizontal' ? 'x' : 'y';
     const offset = reverse ? -distance : distance;
-    const startPct = (1 - threshold) * 100;
+    const startFraction = 1 - threshold;
 
     // Reduced motion: show the settled content immediately; no JS tween runs.
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -77,45 +75,78 @@ const AnimatedContent: React.FC<AnimatedContentProps> = ({
       visibility: 'visible'
     });
 
-    const tl = gsap.timeline({
-      paused: true,
-      delay,
-      onComplete: () => {
-        if (onComplete) onComplete();
+    let timeline: gsap.core.Timeline | null = null;
+    let started = false;
+    let frame = 0;
 
-        if (disappearAfter > 0) {
-          gsap.to(el, {
-            [axis]: reverse ? distance : -distance,
-            scale: 0.8,
-            opacity: animateOpacity ? initialOpacity : 0,
-            delay: disappearAfter,
-            duration: disappearDuration,
-            ease: disappearEase,
-            onComplete: () => onDisappearanceComplete?.()
-          });
+    const play = () => {
+      if (started) return;
+      started = true;
+      timeline = gsap.timeline({
+        delay,
+        onComplete: () => {
+          if (onComplete) onComplete();
+
+          if (disappearAfter > 0) {
+            gsap.to(el, {
+              [axis]: reverse ? distance : -distance,
+              scale: 0.8,
+              opacity: animateOpacity ? initialOpacity : 0,
+              delay: disappearAfter,
+              duration: disappearDuration,
+              ease: disappearEase,
+              onComplete: () => onDisappearanceComplete?.()
+            });
+          }
         }
+      });
+
+      timeline.to(el, {
+        [axis]: 0,
+        scale: 1,
+        opacity: 1,
+        duration,
+        ease
+      });
+    };
+
+    const inView = () => {
+      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+      const boundary = scrollerEl
+        ? scrollerEl.getBoundingClientRect().top + scrollerEl.clientHeight * startFraction
+        : viewportHeight * startFraction;
+      return el.getBoundingClientRect().top <= boundary;
+    };
+
+    const check = () => {
+      frame = 0;
+      if (inView()) {
+        window.removeEventListener('scroll', onScroll);
+        scrollerEl?.removeEventListener('scroll', onScroll);
+        window.removeEventListener('resize', onScroll);
+        play();
       }
-    });
+    };
 
-    tl.to(el, {
-      [axis]: 0,
-      scale: 1,
-      opacity: 1,
-      duration,
-      ease
-    });
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(check);
+    };
 
-    const st = ScrollTrigger.create({
-      trigger: el,
-      scroller: scrollerTarget || window,
-      start: `top ${startPct}%`,
-      once: true,
-      onEnter: () => tl.play()
-    });
+    // Content already inside its trigger line starts on mount in the same layout frame;
+    // below-the-fold content waits for a passive scroll check. No global ticker stays awake.
+    check();
+    if (!started) {
+      if (scrollerEl) scrollerEl.addEventListener('scroll', onScroll, { passive: true });
+      else window.addEventListener('scroll', onScroll, { passive: true });
+      window.addEventListener('resize', onScroll, { passive: true });
+    }
 
     return () => {
-      st.kill();
-      tl.kill();
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', onScroll);
+      scrollerEl?.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      timeline?.kill();
     };
   }, [
     container,

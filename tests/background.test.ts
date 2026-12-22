@@ -10,6 +10,9 @@ test('real background handler validates senders/payloads, persists locally, and 
   const previous = globalThis.chrome;
   const id = 'fixture-extension-id';
   let listener: (message: unknown, sender: chrome.runtime.MessageSender, reply: (value: unknown) => void) => unknown;
+  let external: typeof listener;
+  let toolbarClick: () => void;
+  let isOnToolbar = false;
   let connection: (port: chrome.runtime.Port) => void;
   let installHandler: ((details: chrome.runtime.InstalledDetails) => void) | undefined;
   let uninstallUrl = '';
@@ -21,7 +24,12 @@ test('real background handler validates senders/payloads, persists locally, and 
   const tabs: { id: number; url: string }[] = [];
   let nextTabId = 10;
   const fakeChrome = {
-    runtime: { id, getManifest: () => ({ version: '1.0' }), onMessage: { addListener: (fn: typeof listener) => { listener = fn; } },
+    action: {
+      onClicked: { addListener: (fn: () => void) => { toolbarClick = fn; } },
+      getUserSettings: async () => ({ isOnToolbar }),
+    },
+    runtime: { id,
+      onMessageExternal: { addListener: (fn: typeof listener) => { external = fn; } }, getManifest: () => ({ version: '1.0' }), onMessage: { addListener: (fn: typeof listener) => { listener = fn; } },
       onConnect: { addListener: (fn: typeof connection) => { connection = fn; } },
       onInstalled: { addListener: (fn: typeof installHandler) => { installHandler = fn; } },
       setUninstallURL: (url: string, callback?: () => void) => { uninstallUrl = url; callback?.(); },
@@ -56,6 +64,21 @@ test('real background handler validates senders/payloads, persists locally, and 
     assert.equal(tabs.length, 1);
     assert.equal(tabs[0]?.url, INSTALL_THANK_YOU_URL);
     tabs.length = 0;
+    toolbarClick!();
+    assert.equal(tabs[0]?.url, 'https://quest.cns.utexas.edu/student/');
+    tabs.length = 0;
+    const installPage = { url: INSTALL_THANK_YOU_URL, frameId: 0 };
+    const reject = () => assert.fail('Only the install page may request pin status');
+    external!('betterquest:toolbar', { ...installPage, url: UNINSTALL_CONFIRMATION_URL }, reject);
+    external!('betterquest:toolbar', { ...installPage, frameId: 3 }, reject);
+    external!('betterquest:toolbar', { ...installPage, id: 'foreign' }, reject);
+    external!({ kind: 'state:read' }, installPage, reject);
+    for (isOnToolbar of [false, true]) {
+      const status = await new Promise(resolve => {
+        assert.equal(external!('betterquest:toolbar', installPage, resolve), true);
+      });
+      assert.deepEqual(status, { pinned: isOnToolbar });
+    }
     const replies: unknown[] = [];
     listener!({ type: 'betterquest:ping' }, { id: 'foreign', url: course.url }, value => replies.push(value));
     listener!({ type: 'betterquest:ping' }, { id, url: 'https://elsewhere.example/student/' }, value => replies.push(value));
