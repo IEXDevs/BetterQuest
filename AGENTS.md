@@ -34,7 +34,7 @@ Rules live in `ui-casing.json`. Short version: Sentence case for all UI text
 (buttons, titles, headings, tabs, menus, labels, placeholders); badges and
 eyebrows are written in Sentence case and uppercased with CSS. Product names
 in `names` keep their own case. Before adding or editing a user-facing string,
-match its role's rule; check with `node "$HOME/.agents/skills/ui-casing/scripts/scan-casing.mjs" web/src`.
+match its role's rule using the role and product-name entries in `ui-casing.json`.
 
 ## Learned Workspace Facts
 - BetterQuest is a Chrome extension that enhances UT Austin Quest (quest.cns.utexas.edu).

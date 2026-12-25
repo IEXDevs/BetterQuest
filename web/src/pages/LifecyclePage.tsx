@@ -707,7 +707,7 @@ function LifecycleVisual({ kind, copy, reducedMotion }: {
 }
 
 function PinStep({ step }: { step: StepCopy }) {
-  const [pinned, setPinned] = useState<boolean | null>();
+  const [pinned, setPinned] = useState<boolean>();
 
   useEffect(() => {
     const extensionId = EXTENSION_INSTALL_URL.split('/').pop()!;
@@ -716,21 +716,21 @@ function PinStep({ step }: { step: StepCopy }) {
     const check = () => {
       if (document.hidden) return;
       if (!window.chrome?.runtime?.sendMessage) {
-        setPinned(null);
+        setPinned(false);
         return;
       }
       const request = ++version;
       window.clearTimeout(timeout);
-      timeout = window.setTimeout(() => setPinned(null), 1500);
+      timeout = window.setTimeout(() => setPinned(false), 1500);
       try {
         chrome.runtime.sendMessage(extensionId, 'betterquest:toolbar', response => {
           const failed = chrome.runtime.lastError;
           if (version !== request) return;
           window.clearTimeout(timeout);
-          setPinned(!failed && typeof response?.pinned === 'boolean' ? response.pinned : null);
+          setPinned(!failed && typeof response?.pinned === 'boolean' ? response.pinned : false);
         });
       } catch {
-        setPinned(null);
+        setPinned(false);
       }
     };
     check();
@@ -747,14 +747,14 @@ function PinStep({ step }: { step: StepCopy }) {
   }, []);
 
   return (
-    <li className="setup-pin" data-pin={pinned == null ? 'unknown' : String(pinned)} aria-live="polite">
+    <li className="setup-pin" data-pin={pinned === undefined ? 'unknown' : String(pinned)} aria-live="polite">
       <span className="setup-number" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           {pinned ? <path d="m5 12 5 5 10-10" /> : <path d="M8 3h8l-1 7 3 3v2H6v-2l3-3zM12 15v6" />}
         </svg>
       </span>
       <span className="setup-copy" aria-hidden={pinned === true}>
-        <strong>{pinned == null ? (pinned === undefined ? 'Checking Chrome…' : 'Pin status unavailable') : step.title}</strong>
+        <strong>{pinned === undefined ? 'Checking Chrome…' : step.title}</strong>
         <span>{pinned === false ? 'Select the pin in Chrome’s puzzle-piece menu.' : step.detail}</span>
       </span>
       <span className="setup-copy" aria-hidden={!pinned}>
