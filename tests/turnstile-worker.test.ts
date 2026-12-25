@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { cspWithTurnstile, handleRequest, type TurnstileEnv } from '../worker/index.js';
+import { cspWithTurnstile, handleRequest, isLifecyclePagePath, type TurnstileEnv } from '../worker/index.js';
 
 const baseCsp = "default-src 'self'; base-uri 'self'; connect-src 'none'; font-src 'self'; form-action 'none'; frame-ancestors 'none'; img-src 'self' data:; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'";
 
@@ -121,6 +121,21 @@ test('failed verification rejects the token without setting a cookie', async () 
     assert.equal(response.status, 403);
     assert.equal(response.headers.get('set-cookie'), null);
   });
+});
+
+test('install and uninstall lifecycle pages bypass the human check', async () => {
+  assert.equal(isLifecyclePagePath('/thank-you'), true);
+  assert.equal(isLifecyclePagePath('/thank-you/'), true);
+  assert.equal(isLifecyclePagePath('/uninstall'), true);
+  assert.equal(isLifecyclePagePath('/uninstall/'), true);
+  assert.equal(isLifecyclePagePath('/privacy'), false);
+
+  for (const path of ['/thank-you', '/uninstall/']) {
+    const response = await handleRequest(new Request(`https://betterquest.example${path}`), configuredEnv());
+    const html = await response.text();
+    assert.equal(html.includes('Product content'), true);
+    assert.equal(html.includes('bq-human-check'), false);
+  }
 });
 
 test('verification endpoint honors the configured per-IP rate limiter', async () => {

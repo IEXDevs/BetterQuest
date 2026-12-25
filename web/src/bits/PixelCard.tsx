@@ -8,6 +8,7 @@ export interface PixelCardProps {
   gap?: number;
   speed?: number;
   colors?: string;
+  paused?: boolean;
   className?: string;
   style?: CSSProperties;
   children?: ReactNode;
@@ -38,12 +39,21 @@ export function PixelCard({
   gap = 5,
   speed = 30,
   colors,
+  paused = false,
   className = '',
   style,
   children,
 }: PixelCardProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const pausedRef = useRef(paused);
+  const resumeRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    const wasPaused = pausedRef.current;
+    pausedRef.current = paused;
+    if (wasPaused && !paused) resumeRef.current();
+  }, [paused]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -53,7 +63,7 @@ export function PixelCard({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let animationFrameId: number;
+    let animationFrameId: number | undefined;
     let pixels: Pixel[] = [];
     const colorPalette = colors ? colors.split(',').map((c) => c.trim()) : VARIANTS[variant] ?? VARIANTS.emerald;
 
@@ -96,8 +106,6 @@ export function PixelCard({
     };
 
     resize();
-    const observer = new ResizeObserver(() => resize());
-    observer.observe(container);
 
     const onPointerMove = (e: PointerEvent) => {
       const rect = container.getBoundingClientRect();
@@ -115,14 +123,11 @@ export function PixelCard({
     container.addEventListener('pointermove', onPointerMove);
     container.addEventListener('pointerleave', onPointerLeave);
 
-    let lastTime = 0;
-    const render = (time: number) => {
-      const dt = time - lastTime;
-      if (dt > 16) {
-        lastTime = time;
-        const rect = container.getBoundingClientRect();
-        ctx.clearRect(0, 0, rect.width, rect.height);
+    const drawFrame = (animate: boolean) => {
+      const rect = container.getBoundingClientRect();
+      ctx.clearRect(0, 0, rect.width, rect.height);
 
+      if (animate) {
         // Randomly pick a few idle pixels to sparkle
         const sparkleCount = Math.floor(pixels.length * 0.015);
         for (let i = 0; i < sparkleCount; i++) {
@@ -132,23 +137,25 @@ export function PixelCard({
             p.color = colorPalette[Math.floor(Math.random() * colorPalette.length)];
           }
         }
+      }
 
-        const prox = 42; // radius for pointer glow
-        const proxSq = prox * prox;
+      const prox = 42; // radius for pointer glow
+      const proxSq = prox * prox;
 
-        for (let i = 0; i < pixels.length; i++) {
-          const p = pixels[i];
+      for (let i = 0; i < pixels.length; i++) {
+        const p = pixels[i];
 
-          if (pointer.isHovered) {
-            const dx = p.x - pointer.x;
-            const dy = p.y - pointer.y;
-            const distSq = dx * dx + dy * dy;
-            if (distSq < proxSq) {
-              const boost = 1 - distSq / proxSq;
-              p.targetAlpha = Math.max(p.targetAlpha, boost * 0.95);
-            }
+        if (animate && pointer.isHovered) {
+          const dx = p.x - pointer.x;
+          const dy = p.y - pointer.y;
+          const distSq = dx * dx + dy * dy;
+          if (distSq < proxSq) {
+            const boost = 1 - distSq / proxSq;
+            p.targetAlpha = Math.max(p.targetAlpha, boost * 0.95);
           }
+        }
 
+        if (animate) {
           // Smoothly interpolate alpha towards target
           if (p.alpha < p.targetAlpha) {
             p.alpha = Math.min(p.targetAlpha, p.alpha + p.step);
@@ -159,20 +166,59 @@ export function PixelCard({
           if (Math.abs(p.alpha - p.targetAlpha) < 0.01 && !pointer.isHovered) {
             p.targetAlpha = 0.04 + Math.random() * 0.06;
           }
-
-          ctx.fillStyle = p.color;
-          ctx.globalAlpha = p.alpha;
-          ctx.fillRect(p.x, p.y, p.size, p.size);
         }
+
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = p.alpha;
+        ctx.fillRect(p.x, p.y, p.size, p.size);
+      }
+    };
+
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let lastTime = 0;
+    const render = (time: number) => {
+      const dt = time - lastTime;
+      if (dt > 16 && !pausedRef.current) {
+        lastTime = time;
+        drawFrame(true);
       }
 
+      if (reduceMotion.matches || pausedRef.current) {
+        animationFrameId = undefined;
+        return;
+      }
       animationFrameId = requestAnimationFrame(render);
     };
 
-    animationFrameId = requestAnimationFrame(render);
+    const startMotion = () => {
+      if (animationFrameId !== undefined) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = undefined;
+      }
+
+      if (reduceMotion.matches) {
+        drawFrame(false);
+        return;
+      }
+
+      lastTime = 0;
+      animationFrameId = requestAnimationFrame(render);
+    };
+
+    resumeRef.current = startMotion;
+    const observer = new ResizeObserver(() => {
+      resize();
+      if (reduceMotion.matches) drawFrame(false);
+    });
+    observer.observe(container);
+
+    startMotion();
+    reduceMotion.addEventListener('change', startMotion);
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
+      resumeRef.current = () => {};
+      if (animationFrameId !== undefined) cancelAnimationFrame(animationFrameId);
+      reduceMotion.removeEventListener('change', startMotion);
       observer.disconnect();
       container.removeEventListener('pointermove', onPointerMove);
       container.removeEventListener('pointerleave', onPointerLeave);

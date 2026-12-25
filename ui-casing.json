@@ -1,0 +1,6 @@
+{
+  "lang": "en",
+  "default": "sentence",
+  "names": ["BetterQuest", "Quest", "Google Calendar", "Chrome", "PDF"],
+  "ignore": ["src/**", "web/public/**", "site/**", "tests/**"]
+}

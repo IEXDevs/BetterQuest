@@ -6,6 +6,7 @@ export interface LiquidEtherProps {
   secondaryColor?: string;
   accentColor?: string;
   waveSpeed?: number;
+  paused?: boolean;
   className?: string;
   style?: CSSProperties;
   children?: ReactNode;
@@ -16,6 +17,7 @@ export function LiquidEther({
   secondaryColor = '#c084fc',
   accentColor = '#e9d5ff',
   waveSpeed = 1,
+  paused = false,
   className = '',
   style,
   children,
@@ -23,6 +25,14 @@ export function LiquidEther({
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const frameRef = useRef<number>(0);
+  const pausedRef = useRef(paused);
+  const resumeRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    const wasPaused = pausedRef.current;
+    pausedRef.current = paused;
+    if (wasPaused && !paused) resumeRef.current();
+  }, [paused]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -36,23 +46,30 @@ export function LiquidEther({
       const rect = container.getBoundingClientRect();
       width = Math.max(10, Math.floor(rect.width));
       height = Math.max(10, Math.floor(rect.height));
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       const ctx = canvas.getContext('2d');
       if (ctx) ctx.scale(dpr, dpr);
     };
 
-    const observer = new ResizeObserver(() => resize());
+    const observer = new ResizeObserver(() => {
+      resize();
+      if (reduceMotion.matches || pausedRef.current) requestAnimationFrame(() => render(true));
+    });
     observer.observe(container);
     resize();
 
     let t = 0;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-    const render = () => {
-      t += 0.016 * waveSpeed;
+    const render = (force = false) => {
+      const draw = force || !pausedRef.current;
+      if (!pausedRef.current) {
+        t += 0.016 * waveSpeed;
+      }
       const ctx = canvas.getContext('2d');
-      if (ctx && width > 0 && height > 0) {
+      if (ctx && width > 0 && height > 0 && draw) {
         ctx.clearRect(0, 0, width, height);
 
         // Render layered fluid ether wave ribbons
@@ -88,13 +105,26 @@ export function LiquidEther({
         }
       }
 
-      frameRef.current = requestAnimationFrame(render);
+      if (reduceMotion.matches || pausedRef.current) {
+        frameRef.current = 0;
+        return;
+      }
+      frameRef.current = requestAnimationFrame(() => render());
     };
 
-    frameRef.current = requestAnimationFrame(render);
+    const startMotion = () => {
+      if (frameRef.current) cancelAnimationFrame(frameRef.current);
+      frameRef.current = requestAnimationFrame(() => render());
+    };
+
+    resumeRef.current = startMotion;
+    startMotion();
+    reduceMotion.addEventListener('change', startMotion);
 
     return () => {
+      resumeRef.current = () => {};
       observer.disconnect();
+      reduceMotion.removeEventListener('change', startMotion);
       cancelAnimationFrame(frameRef.current);
     };
   }, [primaryColor, secondaryColor, accentColor, waveSpeed]);

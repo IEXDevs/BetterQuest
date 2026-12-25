@@ -68,6 +68,8 @@ test('BetterQuest Cloudflare configuration isolates the website from extension d
   assert.match(config, /"run_worker_first"\s*:\s*true/);
   assert.match(config, /TURNSTILE_VERIFY_RATE_LIMITER/);
   assert.match(config, /betterquest\.iexdevs\.com/);
+  assert.match(config, /"workers_dev"\s*:\s*false/);
+  assert.match(config, /"preview_urls"\s*:\s*true/);
   assert.match(packageJson.scripts['site:deploy'], /wrangler deploy/);
   assert.match(packageJson.scripts['site:build'], /vite build/);
   assert.equal(packageJson.scripts['build:extn'], 'tsc --noEmit && node scripts/build.mjs');

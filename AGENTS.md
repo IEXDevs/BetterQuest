@@ -29,6 +29,13 @@ Every user-facing string, label, caption, and status message exists **to communi
 - Grades, assignments, review, and the home page open at the top. The PDF view keeps its own place on the page.
 - In the PDF viewer, pinch and Ctrl+scroll zoom smoothly while the pointer is over the PDF. The + and − buttons snap to the nearest 10% and then move in 10% steps.
 
+## UI text casing
+Rules live in `ui-casing.json`. Short version: Sentence case for all UI text
+(buttons, titles, headings, tabs, menus, labels, placeholders); badges and
+eyebrows are written in Sentence case and uppercased with CSS. Product names
+in `names` keep their own case. Before adding or editing a user-facing string,
+match its role's rule using the role and product-name entries in `ui-casing.json`.
+
 ## Learned Workspace Facts
 - BetterQuest is a Chrome extension that enhances UT Austin Quest (quest.cns.utexas.edu).
 - The repo contains both the extension (`src/`) and a public marketing site (`site/` / `web/`).
