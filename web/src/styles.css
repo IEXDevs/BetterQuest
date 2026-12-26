@@ -2103,6 +2103,7 @@ li.is-incoming .vase-svg { transform: scale(1.02); }
   text-decoration-thickness: 1.5px;
   text-decoration-skip-ink: none;
 }
+html[data-theme="light"] .lifecycle-bullets--uninstall li:is(.is-struck, .is-complete) .bullet-copy strong { color: #655873; }
 .lifecycle-bullets--uninstall li.is-struck .bullet-marker::after {
   content: "";
   position: absolute;
