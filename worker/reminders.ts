@@ -47,10 +47,8 @@ export function toolsFooterHtml(unsubscribeUrl?: string): string {
     ? `<p style="margin:14px 0 0;font-size:12px"><a href="${escapeHtml(unsubscribeUrl)}" style="color:#71717a;text-decoration:underline;text-underline-offset:2px">Unsubscribe from these emails</a></p>`
     : '';
   return `<div style="margin-top:28px;text-align:center">
-      <a href="https://iexdevs.com" style="text-decoration:none;color:#09090b">
-        <div style="font-size:13px;font-weight:800;letter-spacing:.22em">IEXDEVS</div>
-      </a>
-      <div style="font-size:20px;font-weight:750;color:#09090b;margin-top:10px">More from IEXDevs</div>
+      <div style="height:1px;background:linear-gradient(90deg,transparent,#d4d4d8 18%,#d4d4d8 82%,transparent)"></div>
+      <div style="font-size:20px;font-weight:750;color:#09090b;margin-top:18px">More from IEXDevs</div>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:0;margin-top:14px">${rows}</table>
       ${unsubscribe}
     </div>`;
@@ -58,7 +56,7 @@ export function toolsFooterHtml(unsubscribeUrl?: string): string {
 
 export function toolsFooterText(unsubscribeUrl?: string): string {
   const lines = IEXDEV_TOOLS.map(tool => `${tool.category} — ${tool.name}: ${tool.url}`).join('\n');
-  return `IEXDevs: https://iexdevs.com\n\nMore from IEXDevs:\n${lines}${unsubscribeUrl ? `\n\nUnsubscribe: ${unsubscribeUrl}` : ''}`;
+  return `More from IEXDevs:\n${lines}${unsubscribeUrl ? `\n\nUnsubscribe: ${unsubscribeUrl}` : ''}`;
 }
 
 export const DEFAULT_REPLY_TO = 'admin@iexdevs.com';
