@@ -53,42 +53,14 @@ chrome.runtime.onMessageExternal.addListener((message: unknown, sender, reply) =
   const refreshToken = typeof message.refreshToken === 'string' ? message.refreshToken : null;
   if (!accessToken) { reply({ ok: false }); return; }
   void access.then(async () => {
-    const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
-      headers: { authorization: `Bearer ${accessToken}`, apikey: SUPABASE_PUBLISHABLE_KEY },
-      signal: AbortSignal.timeout(10_000),
-    }).catch(() => null);
-    if (!response?.ok) { reply({ ok: false }); return; }
-    const user = await response.json().catch(() => ({})) as { id?: unknown; email?: unknown };
-    if (typeof user.id !== 'string' || typeof user.email !== 'string') { reply({ ok: false }); return; }
-    const expiresIn = typeof message.expiresIn === 'number' && message.expiresIn > 0 ? message.expiresIn : 3600;
-    await setEasyAccessSession({
+    const ok = await completeEasyAccessSignIn({
       accessToken,
       refreshToken,
-      expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString(),
-      email: user.email,
-      userId: user.id,
+      expiresIn: typeof message.expiresIn === 'number' && message.expiresIn > 0 ? message.expiresIn : 3600,
+      providerRefreshToken: typeof message.providerRefreshToken === 'string' ? message.providerRefreshToken : null,
+      providerAccessToken: typeof message.providerAccessToken === 'string' ? message.providerAccessToken : null,
     });
-    await pullSyncedPreferences().catch(() => undefined);
-    // Google sign-in carries calendar access with it: auto-connect the
-    // BetterQuest calendar from the provider refresh token, then sync.
-    const providerRefreshToken = typeof message.providerRefreshToken === 'string' ? message.providerRefreshToken : '';
-    if (providerRefreshToken) {
-      try {
-        const connected = await workerEasyAccess('/__calendar/connect-with-refresh', {
-          method: 'POST',
-          headers: { authorization: `Bearer ${accessToken}` },
-          body: JSON.stringify({
-            refreshToken: providerRefreshToken,
-            accessToken: typeof message.providerAccessToken === 'string' ? message.providerAccessToken : null,
-          }),
-        });
-        if (connected.ok) {
-          const state = await repository.execute({ kind: 'state:read' });
-          await syncCalendarFromState(state);
-        }
-      } catch { /* sign-in still succeeded; the connect button remains in settings */ }
-    }
-    reply({ ok: true });
+    reply({ ok });
   }).catch(() => reply({ ok: false }));
   return true;
 });
@@ -307,6 +279,74 @@ async function pullSyncedPreferences(): Promise<boolean> {
   } catch { return false; }
 }
 
+/** Validates tokens against GoTrue, stores the session, pulls synced
+ *  preferences, and auto-connects Google Calendar when provider tokens
+ *  arrived with a Google sign-in. */
+async function completeEasyAccessSignIn(tokens: {
+  accessToken: string;
+  refreshToken: string | null;
+  expiresIn: number;
+  providerRefreshToken?: string | null;
+  providerAccessToken?: string | null;
+}): Promise<boolean> {
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    headers: { authorization: `Bearer ${tokens.accessToken}`, apikey: SUPABASE_PUBLISHABLE_KEY },
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null);
+  if (!response?.ok) return false;
+  const user = await response.json().catch(() => ({})) as { id?: unknown; email?: unknown };
+  if (typeof user.id !== 'string' || typeof user.email !== 'string') return false;
+  await setEasyAccessSession({
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
+    expiresAt: new Date(Date.now() + tokens.expiresIn * 1000).toISOString(),
+    email: user.email,
+    userId: user.id,
+  });
+  await pullSyncedPreferences().catch(() => undefined);
+  if (tokens.providerRefreshToken) {
+    try {
+      const connected = await workerEasyAccess('/__calendar/connect-with-refresh', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${tokens.accessToken}` },
+        body: JSON.stringify({ refreshToken: tokens.providerRefreshToken, accessToken: tokens.providerAccessToken ?? null }),
+      });
+      if (connected.ok) {
+        const state = await repository.execute({ kind: 'state:read' });
+        await syncCalendarFromState(state);
+      }
+    } catch { /* sign-in still succeeded; the connect button remains in settings */ }
+  }
+  return true;
+}
+
+/** Polls for the session the OAuth callback parked under our device code. */
+async function pollDeviceSession(deviceCode: string): Promise<void> {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    await sleep(2500);
+    try {
+      const response = await workerEasyAccess('/__easyaccess/session-poll', {
+        method: 'POST',
+        body: JSON.stringify({ deviceCode }),
+      });
+      if (!response.ok) return;
+      const payload = await response.json().catch(() => ({})) as {
+        pending?: unknown; accessToken?: unknown; refreshToken?: unknown; expiresIn?: unknown;
+        providerRefreshToken?: unknown; providerAccessToken?: unknown;
+      };
+      if (payload.pending === true || typeof payload.accessToken !== 'string') continue;
+      await completeEasyAccessSignIn({
+        accessToken: payload.accessToken,
+        refreshToken: typeof payload.refreshToken === 'string' ? payload.refreshToken : null,
+        expiresIn: typeof payload.expiresIn === 'number' && payload.expiresIn > 0 ? payload.expiresIn : 3600,
+        providerRefreshToken: typeof payload.providerRefreshToken === 'string' ? payload.providerRefreshToken : null,
+        providerAccessToken: typeof payload.providerAccessToken === 'string' ? payload.providerAccessToken : null,
+      });
+      return;
+    } catch { /* keep polling until the window passes */ }
+  }
+}
+
 async function syncCalendarFromState(state: LocalState): Promise<void> {
   try {
     const token = await validEasyAccessToken();
@@ -354,15 +394,17 @@ async function handleEasyAccessMessage(message: EasyAccessMessage): Promise<Reco
       return { ok: await pullSyncedPreferences() };
     case 'betterquest:easyaccess:oauth': {
       try {
+        const deviceCode = [...crypto.getRandomValues(new Uint8Array(24))].map(byte => byte.toString(16).padStart(2, '0')).join('');
         const response = await workerEasyAccess('/__easyaccess/oauth-url', {
           method: 'POST',
-          body: JSON.stringify({ provider: message.provider }),
+          body: JSON.stringify({ provider: message.provider, deviceCode }),
         });
         const payload = await response.json().catch(() => ({})) as { url?: unknown; error?: unknown };
         if (!response.ok || typeof payload.url !== 'string') {
           return { ok: false, error: 'Could not start Google sign-in. Try again.' };
         }
         await chrome.tabs.create({ url: payload.url, active: true });
+        void pollDeviceSession(deviceCode);
         return { ok: true };
       } catch { return { ok: false, error: 'Could not start Google sign-in. Try again.' }; }
     }

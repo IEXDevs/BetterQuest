@@ -1,5 +1,6 @@
 import { emailAddress, emailReminderMode, isEmailReminderPreferences, object, themePreference } from '../src/shared/validation';
 import { DEFAULT_REPLY_TO, escapeHtml as escapeEmailHtml, legalFooterHtml, legalFooterText, sendViaBrevo, toolsFooterHtml, toolsFooterText } from './reminders';
+import { storeCalendarConnection } from './calendar';
 import type { ReminderKV } from './reminders';
 
 /**
@@ -25,6 +26,8 @@ export interface EasyAccessEnv {
   EMAIL_FROM?: string;
   EMAIL_REPLY_TO?: string;
   SITE_ORIGIN?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
 }
 
 const escapeHtml = escapeEmailHtml;
@@ -221,14 +224,15 @@ export async function handleEasyAccessOAuthUrl(request: Request, env: EasyAccess
   if (!env.REMINDERS) return json({ ok: false, error: 'oauth_not_configured' }, 503);
   if (request.method !== 'POST') return json({ ok: false, error: 'method_not_allowed' }, 405);
   if (rateLimited(request)) return json({ ok: false, error: 'rate_limited' }, 429);
-  let body: { provider?: unknown };
+  let body: { provider?: unknown; deviceCode?: unknown };
   try { body = await request.json() as typeof body; } catch { return json({ ok: false, error: 'invalid_json' }, 400); }
   if (body.provider !== 'google') return json({ ok: false, error: 'unsupported_provider' }, 400);
+  const deviceCode = typeof body.deviceCode === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(body.deviceCode) ? body.deviceCode : null;
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
   const challenge = base64url(new Uint8Array(digest));
   const state = crypto.randomUUID();
-  await env.REMINDERS.put(`oauthstate:${state}`, JSON.stringify({ verifier }), { expirationTtl: 600 });
+  await env.REMINDERS.put(`oauthstate:${state}`, JSON.stringify({ verifier, deviceCode }), { expirationTtl: 600 });
   const { url, publishableKey } = easyAccessConfig(env);
   const origin = new URL(request.url).origin;
   const authorize = new URL(`${url}/auth/v1/authorize`);
@@ -263,14 +267,19 @@ export async function handleEasyAccessOAuthCallback(request: Request, env: EasyA
   if (!rawState) return fail();
   await env.REMINDERS.delete(`oauthstate:${flow}`);
   let verifier: unknown;
-  try { verifier = (JSON.parse(rawState) as { verifier?: unknown }).verifier; } catch { return fail(); }
+  let deviceCode: unknown;
+  try {
+    const parsedState = JSON.parse(rawState) as { verifier?: unknown; deviceCode?: unknown };
+    verifier = parsedState.verifier;
+    deviceCode = parsedState.deviceCode;
+  } catch { return fail(); }
   if (typeof verifier !== 'string' || !verifier) return fail();
   try {
     const response = await goTrueFetch(env, '/auth/v1/token?grant_type=pkce', {
       method: 'POST',
       body: JSON.stringify({ auth_code: code, code_verifier: verifier }),
     }, fetchImpl);
-    const payload = await response.json().catch(() => ({})) as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown; provider_token?: unknown; provider_refresh_token?: unknown };
+    const payload = await response.json().catch(() => ({})) as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown; provider_token?: unknown; provider_refresh_token?: unknown; user?: { id?: unknown } };
     if (!response.ok || typeof payload.access_token !== 'string') return fail();
     const fragment = new URLSearchParams({
       access_token: payload.access_token,
@@ -284,11 +293,58 @@ export async function handleEasyAccessOAuthCallback(request: Request, env: EasyA
     if (typeof payload.provider_token === 'string' && payload.provider_token) {
       fragment.set('provider_token', payload.provider_token);
     }
+    // Device hand-off: park the session for the requesting install to poll
+    // (works for any extension ID, unlike the confirm page's direct message).
+    if (typeof deviceCode === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(deviceCode)) {
+      await env.REMINDERS.put(`device:${deviceCode}`, JSON.stringify({
+        accessToken: payload.access_token,
+        refreshToken: typeof payload.refresh_token === 'string' ? payload.refresh_token : null,
+        expiresIn: typeof payload.expires_in === 'number' ? payload.expires_in : 3600,
+        providerRefreshToken: typeof payload.provider_refresh_token === 'string' ? payload.provider_refresh_token : null,
+        providerAccessToken: typeof payload.provider_token === 'string' ? payload.provider_token : null,
+      }), { expirationTtl: 300 });
+    }
+    // Auto-connect the BetterQuest calendar server-side from the provider
+    // refresh token, so it links even if the extension hand-off misses.
+    if (typeof payload.provider_refresh_token === 'string' && payload.provider_refresh_token && env.GOOGLE_CLIENT_ID?.trim() && env.GOOGLE_CLIENT_SECRET?.trim()) {
+      try {
+        const userId = payload.user?.id;
+        if (typeof userId === 'string' && userId) {
+          await storeCalendarConnection(
+            env,
+            userId,
+            payload.provider_refresh_token,
+            typeof payload.provider_token === 'string' ? payload.provider_token : null,
+            fetchImpl,
+          );
+        }
+      } catch { /* sign-in still succeeds; connect button remains available */ }
+    }
     return new Response(null, {
       status: 302,
       headers: { location: `${origin}/__easyaccess/confirm#${fragment.toString()}`, 'cache-control': 'no-store' },
     });
   } catch { return fail(); }
+}
+
+/** One-time pickup of the session parked by the OAuth callback for the
+ *  install that started the flow (matched by its random device code). */
+export async function handleEasyAccessSessionPoll(request: Request, env: EasyAccessEnv): Promise<Response> {
+  if (!env.REMINDERS) return json({ ok: false, error: 'oauth_not_configured' }, 503);
+  if (request.method !== 'POST') return json({ ok: false, error: 'method_not_allowed' }, 405);
+  if (rateLimited(request)) return json({ ok: false, error: 'rate_limited' }, 429);
+  let body: { deviceCode?: unknown };
+  try { body = await request.json() as typeof body; } catch { return json({ ok: false, error: 'invalid_json' }, 400); }
+  if (typeof body.deviceCode !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(body.deviceCode)) {
+    return json({ ok: false, error: 'invalid_device_code' }, 400);
+  }
+  const raw = await env.REMINDERS.get(`device:${body.deviceCode}`);
+  if (!raw) return json({ ok: true, pending: true });
+  await env.REMINDERS.delete(`device:${body.deviceCode}`);
+  try {
+    const session = JSON.parse(raw) as Record<string, unknown>;
+    return json({ ok: true, pending: false, ...session });
+  } catch { return json({ ok: true, pending: true }); }
 }
 
 export async function handleEasyAccessVerify(request: Request, env: EasyAccessEnv, fetchImpl: typeof fetch = fetch): Promise<Response> {

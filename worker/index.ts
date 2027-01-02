@@ -1,5 +1,5 @@
 import { handleReminderConfirm, handleReminderSync, handleReminderUnsubscribe, runReminderSchedule, type ReminderEnv } from './reminders';
-import { handleEasyAccessConfirmPage, handleEasyAccessOAuthCallback, handleEasyAccessOAuthUrl, handleEasyAccessOtp, handleEasyAccessPreferences, handleEasyAccessVerify } from './easyaccess';
+import { handleEasyAccessConfirmPage, handleEasyAccessOAuthCallback, handleEasyAccessOAuthUrl, handleEasyAccessOtp, handleEasyAccessPreferences, handleEasyAccessSessionPoll, handleEasyAccessVerify } from './easyaccess';
 import { handleCalendarAuthorizeUrl, handleCalendarCallback, handleCalendarConnectWithRefresh, handleCalendarDisconnect, handleCalendarStatus, handleCalendarSync, type CalendarEnv } from './calendar';
 
 const VERIFY_PATH = '/__turnstile/verify';
@@ -53,6 +53,7 @@ export async function handleRequest(request: Request, env: TurnstileEnv): Promis
     if (url.pathname === '/__easyaccess/confirm') return handleEasyAccessConfirmPage(request);
     if (url.pathname === '/__easyaccess/oauth-url') return handleEasyAccessOAuthUrl(request, env);
     if (url.pathname === '/__easyaccess/callback') return handleEasyAccessOAuthCallback(request, env);
+    if (url.pathname === '/__easyaccess/session-poll') return handleEasyAccessSessionPoll(request, env);
     if (url.pathname === '/__easyaccess/otp') return handleEasyAccessOtp(request, env);
     if (url.pathname === '/__easyaccess/verify') return handleEasyAccessVerify(request, env);
     if (url.pathname === '/__easyaccess/preferences') return handleEasyAccessPreferences(request, env);
