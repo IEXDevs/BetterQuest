@@ -75,7 +75,7 @@ export function createAssignmentSection(root: Element, run: Execute = execute, s
     const focusedId = shadow.activeElement?.closest('[data-assignment-id]')?.getAttribute('data-assignment-id');
     const data = assignmentPanelData(state.cache);
     // Unknown status isn't evidence of incompletion; it stays in the native full list.
-    const pending = visibleAssignments(state.cache, course.id, 'course', 'todo', state.completionOverrides).filter(assignment => assignment.completion !== 'unknown');
+    const pending = visibleAssignments(state.cache, course.id, 'course', 'todo', state.completionOverrides, state.progress).filter(assignment => assignment.completion !== 'unknown');
     const observed = data.courses.find(summary => summary.course.id === course!.id)?.scanned;
     result.replaceChildren();
     if (!pending.length) {
@@ -88,7 +88,7 @@ export function createAssignmentSection(root: Element, run: Execute = execute, s
         const row = document.createElement('li'); row.className = 'row'; row.dataset.assignmentId = assignment.id;
         const link = document.createElement('a'); link.className = 'assignment-link';
         link.href = sourceUrl(assignment.url); link.textContent = assignment.title; link.title = assignment.title;
-        const due = displayDeadline(assignment, Date.now(), state.completionOverrides);
+        const due = displayDeadline(assignment, Date.now(), state.completionOverrides, state.progress);
         const deadline = document.createElement('time');
         deadline.className = 'deadline' + (due.overdue ? ' overdue' : '');
         if (assignment.deadline.iso) deadline.dateTime = assignment.deadline.iso;
@@ -128,7 +128,7 @@ export function createAssignmentSection(root: Element, run: Execute = execute, s
     try {
       const state = await run({ kind: 'state:read' });
       if (disposed || current !== generation) return;
-      const signature = JSON.stringify({ cache: state.cache, completionOverrides: state.completionOverrides, course });
+      const signature = JSON.stringify({ cache: state.cache, completionOverrides: state.completionOverrides, progress: state.progress, course });
       if (signature !== lastRendered) { render(state); lastRendered = signature; }
     } catch (error) {
       if (!disposed && current === generation) {

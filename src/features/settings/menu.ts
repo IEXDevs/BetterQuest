@@ -1,8 +1,10 @@
-import { featurePreferences, type FeatureName, type Preferences } from '../../shared/models';
+import { featurePreferences, type EmailReminderMode, type FeatureName, type Preferences } from '../../shared/models';
 import { execute, type Execute } from '../../shared/client';
 import type { Subscribe } from '../assignments/section';
 import { ThemePreferences, resolveTheme } from '../theme/preferences';
 import type { QuestNavigationLink } from '../../content/navigation';
+import { APPLE_SWITCH_CSS, PRESSABLE_CSS, createAppleSwitch } from './controls';
+import { easyAccessStatus, signOutEasyAccess } from '../easyaccess/session';
 
 export type MenuView = 'betterquest' | 'quest';
 
@@ -156,6 +158,10 @@ export function createSettingsMenu(
     input:checked {
       filter: drop-shadow(0 2px 6px rgba(129, 140, 248, 0.45));
     }
+    ${APPLE_SWITCH_CSS}
+    ${PRESSABLE_CSS}
+    button:active { transform: scale(0.97); }
+    @media (prefers-reduced-motion: reduce) { button:active { transform: none; } }
     button {
       display: block;
       background: transparent;
@@ -362,6 +368,19 @@ export function createSettingsMenu(
       outline: 2px solid #818cf8;
       outline-offset: 2px;
     }
+    .email-input {
+      width: 100%;
+      box-sizing: border-box;
+      margin: 6px 0;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--bq-border, rgba(255, 255, 255, 0.14));
+      background: var(--bq-raised, rgba(255, 255, 255, 0.05));
+      color: var(--bq-text, #f8fafc);
+      font: inherit;
+    }
+    .email-input::placeholder { color: var(--bq-muted, #94a3b8); }
+    .email-actions { display: flex; gap: 14px; }
     .status {
       font-size: 11px;
       color: var(--bq-muted, #94a3b8);
@@ -479,10 +498,7 @@ export function createSettingsMenu(
     const help = document.createElement('small');
     help.textContent = description;
     text.append(help);
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.setAttribute('role', 'switch');
-    input.setAttribute('aria-label', name);
+    const input = createAppleSwitch(document, name);
     input.disabled = true;
     label.append(text, input);
     bqMenu.append(label);
@@ -500,10 +516,7 @@ export function createSettingsMenu(
   const darkHelp = document.createElement('small');
   darkHelp.textContent = 'Quest components only; original PDF colors are preserved.';
   darkText.append(darkHelp);
-  const darkInput = document.createElement('input');
-  darkInput.type = 'checkbox';
-  darkInput.setAttribute('role', 'switch');
-  darkInput.setAttribute('aria-label', 'Dark mode');
+  const darkInput = createAppleSwitch(document, 'Dark mode');
   darkInput.disabled = true;
   darkLabel.append(darkText, darkInput);
   bqMenu.append(darkLabel);
@@ -513,6 +526,82 @@ export function createSettingsMenu(
     void save(async () => {
       await theme.set(darkInput.checked ? 'dark' : 'light');
     }, darkInput);
+  });
+
+  const emailTitle = document.createElement('p');
+  emailTitle.className = 'section-title';
+  emailTitle.textContent = 'Email reminders';
+  const emailHelp = document.createElement('small');
+  emailHelp.textContent = 'Pending homework sent to this address. Only when you turn it on.';
+  const emailInput = document.createElement('input');
+  emailInput.type = 'email';
+  emailInput.className = 'email-input';
+  emailInput.placeholder = 'you@example.com';
+  emailInput.setAttribute('aria-label', 'Email address for homework reminders');
+  emailInput.autocomplete = 'email';
+  const dailyLabel = document.createElement('label');
+  const dailyText = document.createElement('span');
+  dailyText.textContent = 'Daily digest';
+  const dailyHelp = document.createElement('small');
+  dailyHelp.textContent = 'Email all pending homework once a day. Off means only homework due within 24 hours.';
+  dailyText.append(dailyHelp);
+  const dailyInput = createAppleSwitch(document, 'Daily digest');
+  dailyInput.classList.add('daily-toggle');
+  dailyLabel.append(dailyText, dailyInput);
+  const emailActions = document.createElement('div');
+  emailActions.className = 'email-actions';
+  const emailSave = document.createElement('button');
+  emailSave.type = 'button';
+  emailSave.className = 'pressable';
+  emailSave.textContent = 'Save email reminders';
+  const emailOff = document.createElement('button');
+  emailOff.type = 'button';
+  emailOff.className = 'pressable';
+  emailOff.textContent = 'Turn off reminders';
+  emailOff.hidden = true;
+  emailActions.append(emailSave, emailOff);
+  const accountLine = document.createElement('small');
+  accountLine.hidden = true;
+  const accountSignOut = document.createElement('button');
+  accountSignOut.type = 'button';
+  accountSignOut.className = 'pressable';
+  accountSignOut.textContent = 'Sign out of IEX';
+  accountSignOut.hidden = true;
+  let accountEmail: string | null = null;
+  bqMenu.append(emailTitle, emailHelp, emailInput, dailyLabel, emailActions, accountLine, accountSignOut);
+  accountSignOut.addEventListener('click', () => {
+    void signOutEasyAccess(document).then(() => {
+      accountEmail = null;
+      void refresh();
+    });
+  });
+  emailSave.addEventListener('click', () => {
+    const email = emailInput.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      status.className = 'status error';
+      status.textContent = 'Enter a valid email address.';
+      emailInput.focus();
+      return;
+    }
+    const mode: EmailReminderMode = dailyInput.checked ? 'daily' : 'due-soon';
+    void save(async () => {
+      await run({ kind: 'email-reminders:set', email, mode });
+    }, emailInput).then(() => {
+      if (!disposed && !menuHost.hidden) {
+        status.className = 'status';
+        status.textContent = 'Email reminders saved. Confirm from the email we sent.';
+      }
+    });
+  });
+  emailOff.addEventListener('click', () => {
+    void save(async () => {
+      await run({ kind: 'email-reminders:set', email: '', mode: dailyInput.checked ? 'daily' : 'due-soon' });
+    }, emailInput).then(() => {
+      if (!disposed && !menuHost.hidden) {
+        status.className = 'status';
+        status.textContent = 'Email reminders off.';
+      }
+    });
   });
 
   const quickTitle = document.createElement('p');
@@ -595,6 +684,14 @@ export function createSettingsMenu(
       input.disabled = false;
     }
     darkLabel.hidden = !actions.darkAvailable();
+    const reminders = preference.emailReminders;
+    emailInput.value = accountEmail || reminders?.email || '';
+    emailInput.readOnly = Boolean(accountEmail);
+    dailyInput.checked = reminders?.mode === 'daily';
+    emailOff.hidden = !reminders;
+    accountLine.hidden = !accountEmail;
+    accountLine.textContent = accountEmail ? `Signed in with IEX as ${accountEmail}` : '';
+    accountSignOut.hidden = !accountEmail;
     darkInput.checked = resolveTheme(preference.theme, Boolean(media?.matches)) === 'dark';
     darkInput.disabled = !actions.darkAvailable();
     upcoming.hidden = !actions.hasUpcoming();
@@ -752,6 +849,11 @@ export function createSettingsMenu(
       if (disposed || menuHost.hidden || current !== generation) return;
       preference = state.preferences;
       paint();
+      void easyAccessStatus(document).then(status => {
+        if (disposed || menuHost.hidden || current !== generation) return;
+        accountEmail = status.signedIn ? status.email : null;
+        paint();
+      }).catch(() => undefined);
       if (state.streak) {
         const count = state.streak.current || 0;
         const best = state.streak.longest || 0;

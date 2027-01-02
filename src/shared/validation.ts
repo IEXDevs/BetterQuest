@@ -1,4 +1,4 @@
-import type { Assignment, AssignmentSnapshot, Bookmark, CachedPage, Course, LocalState, Question, StudyRecord, StudyExport } from './models';
+import type { Assignment, AssignmentProgress, AssignmentSnapshot, Bookmark, CachedPage, Course, EmailReminderMode, EmailReminderPreferences, LocalState, Question, StudyExport, StudyRecord, SyncedPreferences } from './models';
 import { courseId, assignmentId, questionId, sourceUrl } from './identity';
 
 type ObjectValue = Record<string, unknown>;
@@ -8,6 +8,42 @@ const nullableString = (value: unknown, max = 2000) => value === null || string(
 export const timestamp = (value: unknown): value is string => string(value, 100) && /^\d{4}-\d{2}-\d{2}T/.test(value) && /(Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value));
 const url = (value: unknown) => { try { return string(value) && sourceUrl(value) === value; } catch { return false; } };
 export const themePreference = (value: unknown) => typeof value === 'string' && ['light', 'dark', 'system'].includes(value);
+export const emailReminderMode = (value: unknown): value is EmailReminderMode => value === 'due-soon' || value === 'daily';
+/** Deliberately small address check: one @, no spaces, a dotted domain. */
+export const emailAddress = (value: unknown): value is string =>
+  typeof value === 'string' && value.length >= 3 && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+const reminderToken = (value: unknown): value is string => typeof value === 'string' && value.length >= 16 && value.length <= 200 && /^[A-Za-z0-9_-]+$/.test(value);
+
+export function isEmailReminderPreferences(value: unknown): value is EmailReminderPreferences {
+  return object(value) && only(value, ['email', 'mode', 'token']) &&
+    emailAddress(value.email) && emailReminderMode(value.mode) && reminderToken(value.token);
+}
+
+export function isSyncedPreferences(value: unknown): value is SyncedPreferences {
+  if (!object(value) || !only(value, ['theme', 'features', 'emailReminders', 'emailRemindersSkipped'])) return false;
+  if (value.theme !== undefined && !themePreference(value.theme)) return false;
+  if (value.features !== undefined) {
+    if (!object(value.features) || !only(value.features, ['assignments', 'bookmarks', 'animations', 'celebrations', 'whimsy'])) return false;
+    if (!Object.values(value.features).every(feature => typeof feature === 'boolean')) return false;
+  }
+  if (value.emailReminders !== undefined && value.emailReminders !== null && !isEmailReminderPreferences(value.emailReminders)) return false;
+  if (value.emailRemindersSkipped !== undefined && typeof value.emailRemindersSkipped !== 'boolean') return false;
+  return true;
+}
+
+export function isAssignmentProgress(value: unknown): value is AssignmentProgress {
+  return object(value) && only(value, ['assignmentId', 'questions', 'observedAt']) &&
+    string(value.assignmentId, 6000) && timestamp(value.observedAt) &&
+    array(value.questions, (q): q is AssignmentProgress['questions'][number] =>
+      object(q) && only(q, ['id', 'number', 'answered', 'attempts']) &&
+      string(q.id, 200) && q.id.length > 0 &&
+      typeof q.number === 'number' && Number.isInteger(q.number) && q.number >= 0 && q.number <= 9999 &&
+      typeof q.answered === 'boolean' &&
+      typeof q.attempts === 'number' && Number.isInteger(q.attempts) && q.attempts >= 0 && q.attempts <= 1000, 500) &&
+    new Set((value.questions as AssignmentProgressQuestionLike[]).map(q => q.id)).size === (value.questions as unknown[]).length;
+}
+
+interface AssignmentProgressQuestionLike { id: string }
 const array = <T>(value: unknown, guard: (item: unknown) => item is T, max = 1000): value is T[] => Array.isArray(value) && value.length <= max && value.every(guard);
 const unique = (values: { id: string }[]) => new Set(values.map(value => value.id)).size === values.length;
 const only = (value: ObjectValue, keys: string[]) => Object.keys(value).every(key => keys.includes(key));
@@ -79,7 +115,7 @@ export function isLocalState(value: unknown): value is LocalState {
   if (!object(value) || value.schemaVersion !== 1 || !object(value.cache) || !object(value.preferences)) return false;
   const cache = value.cache;
   const overrides = value.completionOverrides;
-  return only(value, ['schemaVersion', 'cache', 'completionOverrides', 'bookmarks', 'study', 'preferences', 'streak']) && only(cache, ['courses', 'assignments', 'pages', 'refreshRequestedAt']) && only(value.preferences, ['theme', 'features', 'courseEffects']) &&
+  return only(value, ['schemaVersion', 'cache', 'completionOverrides', 'progress', 'bookmarks', 'study', 'preferences', 'streak']) && only(cache, ['courses', 'assignments', 'pages', 'refreshRequestedAt']) && only(value.preferences, ['theme', 'features', 'courseEffects', 'emailReminders', 'emailRemindersSkipped']) &&
     array(cache.courses, isCourse, 2000) && array(cache.assignments, isAssignment, 10000) && array(cache.pages, isCachedPage, 2000) &&
     unique(cache.courses) && unique(cache.assignments) &&
     cache.assignments.every(a => (cache.courses as Course[]).some(c => c.id === a.courseId)) &&
@@ -87,6 +123,10 @@ export function isLocalState(value: unknown): value is LocalState {
     (cache.refreshRequestedAt === null || timestamp(cache.refreshRequestedAt)) &&
     (overrides === undefined || (object(overrides) && Object.keys(overrides).length <= 10000 && Object.entries(overrides).every(([id, completed]) =>
       string(id, 6000) && completed === true && (cache.assignments as Assignment[]).some(assignment => assignment.id === id)))) &&
+    (value.progress === undefined || (object(value.progress) && Object.keys(value.progress).length <= 10000 && Object.entries(value.progress).every(([id, progress]) =>
+      string(id, 6000) && isAssignmentProgress(progress) && progress.assignmentId === id && (cache.assignments as Assignment[]).some(assignment => assignment.id === id)))) &&
+    (value.preferences.emailReminders === undefined || isEmailReminderPreferences(value.preferences.emailReminders)) &&
+    (value.preferences.emailRemindersSkipped === undefined || typeof value.preferences.emailRemindersSkipped === 'boolean') &&
     array(value.bookmarks, isBookmark, 5000) && unique(value.bookmarks) && array(value.study, isStudyRecord, 1000) &&
     themePreference(value.preferences.theme) &&
     (value.preferences.features === undefined || (object(value.preferences.features) && only(value.preferences.features, ['assignments', 'bookmarks', 'animations', 'celebrations', 'whimsy']) &&

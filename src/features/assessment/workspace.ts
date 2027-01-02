@@ -1,4 +1,5 @@
 import {
+  assessmentTableIsFullyRendered,
   clean,
   findPdfAssessment,
   isEmptyResponseTable,
@@ -17,6 +18,8 @@ import { BookmarkService } from '../bookmarks/service';
 import type { Assignment, Bookmark, Course, LocalState, Question } from '../../shared/models';
 import { assignmentId, courseId, questionId, sourceUrl } from '../../shared/identity';
 import { rememberStreakCredit } from '../streak/pending-credit';
+import type { AssignmentProgress } from '../../shared/models';
+import { liveRowsMatchStored, progressAnsweredNumbers, progressFromRows, progressIsComplete } from '../assignments/progress';
 
 type PdfViewer = ReturnType<typeof createInteractivePdfViewer>;
 type PdfViewerFactory = (container: HTMLElement, options: Parameters<typeof createInteractivePdfViewer>[1]) => any;
@@ -764,6 +767,8 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
   let bookmarksVisible = options.bookmarksEnabled?.() ?? true;
   let cachedCourse: Course | undefined;
   let cachedAssignment: Assignment | undefined;
+  let storedProgress: AssignmentProgress | undefined;
+  let lastPersistedProgressSignature = '';
   let autoCompletionDispatched = false;
   const win = document.defaultView;
 
@@ -787,6 +792,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
       if (sourceId && state.cache) {
         cachedAssignment = state.cache.assignments.find((a: Assignment) => a.sourceId === sourceId);
         cachedCourse = cachedAssignment ? state.cache.courses.find((c: Course) => c.id === cachedAssignment!.courseId) : undefined;
+        storedProgress = cachedAssignment ? state.progress?.[cachedAssignment.id] : undefined;
         if (cachedAssignment && (cachedAssignment.completion === 'completed' || state.completionOverrides?.[cachedAssignment.id] === true)) {
           autoCompletionDispatched = true;
         }
@@ -992,15 +998,16 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
 
   let lastProgressStreakCount = -1;
 
-  function paintSummary(bindings: ReturnType<typeof readAssessmentResponses>, tally: HTMLElement | null) {
-    const submitted = bindings.filter(binding => binding.attempts > 0 || binding.answered).length;
-    const percent = bindings.length ? Math.round(submitted / bindings.length * 100) : 0;
-    progress.textContent = `${submitted} of ${bindings.length} submitted · ${Math.max(0, bindings.length - submitted)} left · ${percent}%`;
+  function paintSummary(bindings: ReturnType<typeof readAssessmentResponses>, tally: HTMLElement | null, counts?: { submitted: number; total: number }) {
+    const submitted = counts?.submitted ?? bindings.filter(binding => binding.attempts > 0 || binding.answered).length;
+    const total = counts?.total ?? bindings.length;
+    const percent = total ? Math.round(submitted / total * 100) : 0;
+    progress.textContent = `${submitted} of ${total} submitted · ${Math.max(0, total - submitted)} left · ${percent}%`;
     const metrics = readAssessmentMetrics(document, root, tally);
     points.textContent = pointsSummary(metrics.score);
     classAvg.textContent = metrics.classAverage.replace(/\s*points/gi, '');
     stdDev.textContent = metrics.standardDeviation;
-    meterValue.style.setProperty('--progress', `${bindings.length ? submitted / bindings.length * 100 : 0}%`);
+    meterValue.style.setProperty('--progress', `${total ? submitted / total * 100 : 0}%`);
     pctValue.textContent = `${percent}%`;
     if (lastProgressStreakCount === -1) {
       // First mount of the workspace: establish the baseline of already submitted questions.
@@ -1750,7 +1757,25 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
       clearWorkspaceEnhancement();
       return;
     }
-    const freshBindings = withNativeResponsesVisible(elements, () => readAssessmentResponses(elements.table));
+    // Cheap verified path: when a stored snapshot from an earlier full read
+    // shows every question answered, and the rows Quest rendered this load
+    // still agree with it exactly, trust the snapshot and skip expanding the
+    // virtualized table into a full load. Any disagreement falls through to
+    // the full read below, which also refreshes the stored snapshot.
+    let trustedStoredComplete = false;
+    let freshBindings: ReturnType<typeof readAssessmentResponses> | undefined;
+    if (storedProgress && progressIsComplete(storedProgress)) {
+      const cheapBindings = withNativeResponsesVisible(elements, () => readAssessmentResponses(elements.table, { expandAllRows: false }));
+      if (cheapBindings.length && liveRowsMatchStored(storedProgress, cheapBindings.map(binding => ({
+        id: binding.id, number: Number(binding.number), answered: binding.answered, attempts: binding.attempts,
+      })))) {
+        trustedStoredComplete = true;
+        freshBindings = cheapBindings;
+      }
+    }
+    if (!freshBindings) {
+      freshBindings = withNativeResponsesVisible(elements, () => readAssessmentResponses(elements.table));
+    }
     const emptyShell = isEmptyResponseTable(elements.table);
     if (!freshBindings.length && !knownByNumber.size) {
       if (responseSignature && !emptyShell) {
@@ -1761,6 +1786,9 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
       // Past-due / locked quizzes: leave Quest's native page alone.
       clearWorkspaceEnhancement();
       return;
+    }
+    if (storedProgress) {
+      for (const n of progressAnsweredNumbers(storedProgress)) knownAnswered.add(n);
     }
     const bindings = mergeBindings(freshBindings);
     if (!bindings.length) return;
@@ -1775,7 +1803,9 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     reconcileLeadingGaps(elements.pdfFrame);
     elements.responseRoot.dataset.betterquestNativeResponses = 'true';
     hideNativeStatsElements(document, root);
-    paintSummary(bindings, elements.tally);
+    paintSummary(bindings, elements.tally, trustedStoredComplete && storedProgress
+      ? { submitted: storedProgress.questions.filter(q => q.answered).length, total: storedProgress.questions.length }
+      : undefined);
     ensurePdfViewer(elements, bindings);
     // Availability must be read from inside the visible scope: fullscreen
     // hides the native table, so a direct read here is always unavailable
@@ -1793,10 +1823,24 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     pdfViewer?.setAnsweredQuestions?.(new Set(knownAnswered));
     pdfViewer?.setCorrectAnswers?.(correctPdfAnswers(bindings, elements.table));
 
-    // When all questions of the homework are completed, mark the assignment completed in storage:
-    const totalQuestions = Math.max(bindings.length, knownByNumber.size);
-    const answeredCount = knownAnswered.size;
-    const allQuestionsDone = totalQuestions > 0 && (answeredCount >= totalQuestions || (bindings.length > 0 && bindings.every(b => b.answered)));
+    // Persist this full read so the next load can verify cheaply instead of
+    // expanding the whole table again. Trusted cheap reads never overwrite it.
+    if (!trustedStoredComplete && cachedAssignment && freshBindings.length && assessmentTableIsFullyRendered(elements.table)) {
+      const snapshot = progressFromRows(cachedAssignment.id, freshBindings.map(binding => ({
+        id: binding.id, number: Number(binding.number), answered: binding.answered, attempts: binding.attempts,
+      })), new Date().toISOString());
+      const signature = JSON.stringify(snapshot.questions);
+      if (signature !== lastPersistedProgressSignature) {
+        lastPersistedProgressSignature = signature;
+        storedProgress = snapshot;
+        void run({ kind: 'assignment:progress:set', progress: snapshot }).catch(() => { lastPersistedProgressSignature = ''; });
+      }
+    }
+    // All-answered is only claimed from trustworthy evidence: a verified stored
+    // snapshot, or a fully rendered table whose every row is answered. A
+    // partial Scroller window on load must never count as the whole homework.
+    const fullyRendered = trustedStoredComplete || assessmentTableIsFullyRendered(elements.table);
+    const allQuestionsDone = fullyRendered && bindings.length > 0 && bindings.every(b => b.answered);
     if (allQuestionsDone && !autoCompletionDispatched && cachedAssignment) {
       autoCompletionDispatched = true;
       void run({ kind: 'assignment:completion:set', assignmentId: cachedAssignment.id, completed: true })
@@ -2132,6 +2176,7 @@ export function createPdfAssessmentWorkspace(root: HTMLElement, options: { creat
     pdfViewer?.dispose(); pdfViewer = undefined; host.remove(); style.remove();
     lastBindings = [];
     knownByNumber.clear(); knownAnswered.clear(); questionPoints.clear();
+    storedProgress = undefined; lastPersistedProgressSignature = '';
     knownCorrectAnswers.clear();
     markedCorrect.clear(); wrongMarks.clear();
   } };

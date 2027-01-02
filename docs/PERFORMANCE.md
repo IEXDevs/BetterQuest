@@ -126,9 +126,12 @@ fixture audit, so the theme implementation was not changed speculatively.
 ## Remaining intentional costs and browser verification
 
 Quest's native response table is expanded to read the full response set, not
-just visible Scroller rows. All PDF pages are rendered to support current
-question mapping/navigation, and enabled course art animates. These still carry
-DOM/canvas/CPU costs; none were disabled or virtualized in this patch.
+just visible Scroller rows — except when a stored per-question answered
+snapshot from an earlier full read verifies exactly against the rows rendered
+on the new load, in which case a completed homework skips the expansion.
+All PDF pages are rendered to support current question mapping/navigation,
+and enabled course art animates. These still carry DOM/canvas/CPU costs;
+none were disabled or virtualized in this patch.
 
 Focused regression coverage lives in `tests/performance.test.ts`, alongside the
 existing integration, bookmark, course-hero, foundations, facelift, and interactive

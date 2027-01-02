@@ -32,14 +32,16 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     title: 'What the extension remembers.',
     body: [
       'BetterQuest uses the single Chrome storage permission. Its local state is stored under betterquest.local.v1 and may include:',
-      'This information remains in Chrome storage on your device. BetterQuest does not currently operate an account library or upload this coursework state. The diagnostics described below are a separate, limited data flow.',
+      'This information remains in Chrome storage on your device. BetterQuest does not operate an account library. The one exception is email reminders: only if you turn them on, BetterQuest sends your email address and your pending assignment titles, courses, deadlines, and links to the BetterQuest reminder service so it can email you. Nothing is sent while reminders are off. The diagnostics described below are a separate, limited data flow.',
     ],
     list: [
       'theme and feature preferences;',
       'course and assignment metadata visible on Quest, including titles, source identifiers, URLs, deadlines, and completion labels;',
       'a record of which course pages you opened and when you last opened them;',
       'question identifiers, question numbers, source links, bookmark status, and bookmark notes; and',
-      'study records saved on this device by enabled features.',
+      'study records saved on this device by enabled features;',
+      'whether every question in a homework is answered, remembered from the last page you opened so later visits can check quickly; and',
+      'your email-reminder address and schedule choice, only if you turn reminders on.',
     ],
   },
   {
@@ -80,10 +82,11 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
   {
     id: 'easyaccess',
     index: '05',
-    eyebrow: 'Not active today',
-    title: 'EasyAccess is future work.',
+    eyebrow: 'Optional sign-in',
+    title: 'One IEX account, synced preferences.',
     body: [
-      'EasyAccess is the shared IEXDevs login and is currently available only in UTMAX. BetterQuest does not currently offer EasyAccess login. If it is added, the interface and this policy will identify which compatible preferences or product data can be stored on IEXDevs servers and shared across IEXDevs services after you choose to use an account.',
+      'EasyAccess is the shared IEXDevs login used by UTMAX, bIDA, and BetterQuest. Signing in is optional: you can use BetterQuest without an account. When you enter your email for reminders and verify the one-time code we send, that creates your EasyAccess account if you do not have one, or signs you in if you do.',
+      'While signed in, BetterQuest syncs a limited set of preferences to IEXDevs servers so they follow you across devices: your theme, feature toggles, and email-reminder choice. Coursework, grades, answers, bookmarks, and streak history are not part of this sync. Your sign-in session stays in this device’s extension storage and is never synced.',
     ],
   },
   {
@@ -104,6 +107,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     title: 'No sale. No ad audience.',
     body: [
       'We do not sell, rent, or use your information for advertising. Our website host and diagnostic delivery infrastructure may process ordinary requests and the limited de-identified reports described above.',
+      'If you turn on email reminders, the reminder service and its email provider process your email address and the pending-work list that goes with it, only to send the reminders you chose. You can turn reminders off in BetterQuest settings; turning them off deletes the subscription.',
       'If you open the IEXDevs contact form, you leave BetterQuest. That form collects the name, email, and message you submit, uses Cloudflare Turnstile to prevent abuse, and uses an email provider to deliver the message. We retain contact correspondence only as reasonably necessary to answer it, maintain service records, or address abuse.',
     ],
   },
@@ -144,7 +148,7 @@ export const PRIVACY_PLAIN_TEXT = [
   'user-submitted issue report',
   'automatic extension error',
   'EasyAccess',
-  'currently available only in UTMAX',
+  'shared IEXDevs login',
   'coarse general location',
   'connection quality',
   'internet speed',

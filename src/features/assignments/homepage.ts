@@ -3,14 +3,14 @@ import { findHomepageSlot, readHomepageCourses } from '../../adapters/quest/home
 import { execute, commandErrorMessage, isContextInvalidated, type Execute } from '../../shared/client';
 import type { Subscribe } from './section';
 import { syncCoursesSequentially, syncTargetsFromCourses, type CourseSyncTarget } from './course-sync';
-import { assignmentIsCompleted, completionText, displayDeadline, type CompletionOverrides } from './view-model';
+import { assignmentIsCompleted, completionText, displayDeadline, type AssignmentProgressMap, type CompletionOverrides } from './view-model';
 import { createStreakPill, streakPillStyles } from '../streak/streak-pill';
 import { streakCreditSettled } from '../streak/pending-credit';
 
 function canonical(value: string) { const url = new URL(value); url.hash = ''; url.searchParams.sort(); return url.href; }
 
 /** Only assignment IDs observed on the exact current course URL count as coverage. */
-export function homepageOverview(courses: Course[], cache: LocalState['cache'], overrides: CompletionOverrides = {}, streak?: LocalState['streak'], now = Date.now()) {
+export function homepageOverview(courses: Course[], cache: LocalState['cache'], overrides: CompletionOverrides = {}, streak?: LocalState['streak'], now = Date.now(), progress?: AssignmentProgressMap) {
   const summaries = courses.map(course => {
     const courseAssignments = cache.assignments.filter(a => a.courseId === course.id);
     const page = cache.pages
@@ -34,8 +34,8 @@ export function homepageOverview(courses: Course[], cache: LocalState['cache'], 
     return { course, scanned, stale, assignments, observedAt };
   });
   const assignments = summaries.flatMap(summary => summary.assignments);
-  const completed = assignments.filter(a => assignmentIsCompleted(a, overrides)).length;
-  const pending = assignments.filter(a => !assignmentIsCompleted(a, overrides) && a.completion !== 'unknown')
+  const completed = assignments.filter(a => assignmentIsCompleted(a, overrides, progress)).length;
+  const pending = assignments.filter(a => !assignmentIsCompleted(a, overrides, progress) && a.completion !== 'unknown')
     .sort((a, b) => ((a.deadline.iso ? Date.parse(a.deadline.iso) : Infinity) - (b.deadline.iso ? Date.parse(b.deadline.iso) : Infinity)) || a.title.localeCompare(b.title));
   return { summaries, completed, total: assignments.length, unknown: assignments.filter(a => a.completion === 'unknown').length,
     observed: summaries.filter(s => s.scanned).length, pending,
@@ -88,7 +88,7 @@ export function createHomepageOverview(root: Element, run: Execute = execute, su
   const content = document.createElement('div'); content.setAttribute('aria-live', 'polite');
   section.append(header, content); shadow.append(style, section);
   let disposed = false, generation = 0, fingerprint = '', lastRender = '', limit = 5, showCompletedManual = false;
-  let courses: Course[] = [], cache: LocalState['cache'] | undefined, overrides: CompletionOverrides = {}, streak: LocalState['streak'] | undefined;
+  let courses: Course[] = [], cache: LocalState['cache'] | undefined, overrides: CompletionOverrides = {}, streak: LocalState['streak'] | undefined, progressMap: AssignmentProgressMap;
   let stop: (() => void) | undefined;
   let syncing = false;
   let syncAbort: AbortController | null = null;
@@ -104,7 +104,7 @@ export function createHomepageOverview(root: Element, run: Execute = execute, su
 
   function pendingSyncTargets(): CourseSyncTarget[] {
     if (!cache) return [];
-    const data = homepageOverview(courses, cache, overrides);
+    const data = homepageOverview(courses, cache, overrides, undefined, Date.now(), progressMap);
     const unscannedIds = new Set(data.summaries.filter(item => item.stale).map(item => item.course.id));
     return syncTargetsFromCourses(courses).filter(course =>
       unscannedIds.has(course.id) && !autoSyncAttempted.has(course.id));
@@ -150,7 +150,7 @@ export function createHomepageOverview(root: Element, run: Execute = execute, su
   function render() {
     if (!cache || disposed) return;
     streakPill.update(streak, undefined, { assignments: cache.assignments, completionOverrides: overrides });
-    const data = homepageOverview(courses, cache, overrides); content.className = ''; content.replaceChildren();
+    const data = homepageOverview(courses, cache, overrides, streak, Date.now(), progressMap); content.className = ''; content.replaceChildren();
     const coverage = document.createElement('p'); coverage.className = 'coverage';
     const stale = data.summaries.filter(item => item.stale).length;
     const staleCourseIds = new Set(data.summaries.filter(item => item.stale).map(item => item.course.id));
@@ -181,8 +181,8 @@ export function createHomepageOverview(root: Element, run: Execute = execute, su
       const row = document.createElement('li'); row.className = 'assignment';
       const info = document.createElement('div'); const link = document.createElement('a'); link.href = assignment.url; link.textContent = assignment.title;
       const needsRefresh = staleCourseIds.has(assignment.courseId);
-      const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = `${courses.find(c => c.id === assignment.courseId)?.title || ''} · ${needsRefresh ? 'Completion needs checking' : completionText(assignment, overrides)}`;
-      info.append(link, meta); const due = displayDeadline(assignment, Date.now(), overrides);
+      const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = `${courses.find(c => c.id === assignment.courseId)?.title || ''} · ${needsRefresh ? 'Completion needs checking' : completionText(assignment, overrides, progressMap)}`;
+      info.append(link, meta); const due = displayDeadline(assignment, Date.now(), overrides, progressMap);
       const date = document.createElement('div'); date.className = 'due' + (due.overdue && !needsRefresh ? ' overdue' : ''); date.textContent = (due.overdue ? needsRefresh ? 'Past deadline · Verify status · ' : 'Overdue · ' : '') + due.date;
       const time = document.createElement('small'); time.textContent = due.time; date.append(time);
       const actions = document.createElement('div'); actions.className = 'assignment-actions';
@@ -224,7 +224,7 @@ export function createHomepageOverview(root: Element, run: Execute = execute, su
           const mMeta = document.createElement('span'); mMeta.className = 'meta';
           mMeta.textContent = `${courses.find(c => c.id === assignment.courseId)?.title || ''} · Completed manually`;
           mInfo.append(mLink, mMeta);
-          const mDue = displayDeadline(assignment, Date.now(), overrides);
+          const mDue = displayDeadline(assignment, Date.now(), overrides, progressMap);
           const mDate = document.createElement('div'); mDate.className = 'due'; mDate.textContent = mDue.date;
           const mTime = document.createElement('small'); mTime.textContent = mDue.time; mDate.append(mTime);
           const mActions = document.createElement('div'); mActions.className = 'assignment-actions';
@@ -266,8 +266,8 @@ export function createHomepageOverview(root: Element, run: Execute = execute, su
       const row = document.createElement('li'); const link = document.createElement('a'); link.className = 'course-title'; link.href = item.course.url; link.textContent = item.course.title;
       const status = document.createElement('span'); status.className = 'meta' + (item.stale ? ' unscanned' : '');
       const courseTotal = item.assignments.length;
-      const courseCompleted = item.assignments.filter(a => assignmentIsCompleted(a, overrides)).length;
-      const coursePending = item.assignments.filter(a => !assignmentIsCompleted(a, overrides) && a.completion !== 'unknown').length;
+      const courseCompleted = item.assignments.filter(a => assignmentIsCompleted(a, overrides, progressMap)).length;
+      const coursePending = item.assignments.filter(a => !assignmentIsCompleted(a, overrides, progressMap) && a.completion !== 'unknown').length;
       if (item.scanned) {
         status.textContent = coursePending > 0
           ? `${coursePending} pending · ${courseCompleted} of ${courseTotal} completed`
@@ -321,8 +321,8 @@ export function createHomepageOverview(root: Element, run: Execute = execute, su
       }
       const state = await run({ kind: 'state:read' });
       if (disposed || current !== generation) return;
-      courses = discovered; cache = state.cache; overrides = state.completionOverrides || {}; streak = state.streak;
-      const renderKey = JSON.stringify({ courses, cache, overrides, streak, syncLabel, syncing });
+      courses = discovered; cache = state.cache; overrides = state.completionOverrides || {}; streak = state.streak; progressMap = state.progress;
+      const renderKey = JSON.stringify({ courses, cache, overrides, progress: progressMap, streak, syncLabel, syncing });
       if (renderKey !== lastRender) { render(); lastRender = renderKey; }
       void autoSyncPending();
     } catch (error) {

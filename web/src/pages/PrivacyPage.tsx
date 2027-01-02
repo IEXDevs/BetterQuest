@@ -182,13 +182,19 @@ export function PrivacyPage() {
 
             <AnimatedContent distance={28} duration={0.65} threshold={0.08}>
               <section id="easyaccess">
-                <span className="section-index">05 / Not active today</span>
-                <h2>EasyAccess is future work.</h2>
+                <span className="section-index">05 / Optional sign-in</span>
+                <h2>One IEX account, synced preferences.</h2>
                 <p>
-                  EasyAccess is the shared IEXDevs login and is currently available only in UTMAX. BetterQuest does not
-                  currently offer EasyAccess login. If it is added, the interface and this policy will identify which
-                  compatible preferences or product data can be stored on IEXDevs servers and shared across IEXDevs
-                  services after you choose to use an account.
+                  EasyAccess is the shared IEXDevs login used by UTMAX, bIDA, and BetterQuest. Signing in is optional:
+                  you can use BetterQuest without an account. When you enter your email for reminders and verify the
+                  one-time code we send, that creates your EasyAccess account if you do not have one, or signs you in
+                  if you do.
+                </p>
+                <p>
+                  While signed in, BetterQuest syncs a limited set of preferences to IEXDevs servers so they follow
+                  you across devices: your theme, feature toggles, and email-reminder choice. Coursework, grades,
+                  answers, bookmarks, and streak history are not part of this sync. Your sign-in session stays in
+                  this device’s extension storage and is never synced.
                 </p>
               </section>
             </AnimatedContent>

@@ -437,6 +437,22 @@ export function findPdfAssessment(document: Document): PdfAssessmentElements | n
  * choices. Expand once and leave it expanded — BetterQuest already hides the
  * native table.
  */
+/** True when the DOM rows are the whole response set: either the table was
+ *  expanded, it is not virtualized at all, or its page length already covers
+ *  every row. A merely rendered Scroller window is not the full set. */
+export function assessmentTableIsFullyRendered(table: HTMLTableElement): boolean {
+  if (table.dataset.betterquestDtExpanded === 'true') return true;
+  const win = table.ownerDocument.defaultView as Window & { jQuery?: any; $?: any };
+  const $ = win?.jQuery || win?.$;
+  try {
+    const api = $?.(table)?.DataTable?.({ retrieve: true });
+    if (!api || typeof api.page?.len !== 'function') return true;
+    return Number(api.page.len()) === -1;
+  } catch {
+    return false;
+  }
+}
+
 function ensureAllDataTableRows(table: HTMLTableElement) {
   if (table.dataset.betterquestDtExpanded === 'true') return;
   const win = table.ownerDocument.defaultView as Window & { jQuery?: any; $?: any };
@@ -451,8 +467,15 @@ function ensureAllDataTableRows(table: HTMLTableElement) {
   }
 }
 
-export function readAssessmentResponses(table: HTMLTableElement): AssessmentResponseBinding[] {
-  ensureAllDataTableRows(table);
+export interface ReadAssessmentResponsesOptions {
+  /** Expand Quest's virtualized table so every row is in the DOM. Pass false
+   *  for a cheap read of only the rows Quest already rendered (used to verify
+   *  a stored answered snapshot before trusting it). Defaults to true. */
+  expandAllRows?: boolean;
+}
+
+export function readAssessmentResponses(table: HTMLTableElement, options: ReadAssessmentResponsesOptions = {}): AssessmentResponseBinding[] {
+  if (options.expandAllRows !== false) ensureAllDataTableRows(table);
   return readAssessmentResponsesFromDom(table);
 }
 

@@ -1,0 +1,9 @@
+{
+  "terms": {
+    "sign in": ["log in", "login", "log on"],
+    "sign out": ["log out", "logout"],
+    "email reminders": ["email alerts", "mail reminders"]
+  },
+  "names": ["BetterQuest", "Quest", "EasyAccess", "IEX", "Google Calendar", "Chrome", "PDF"],
+  "ignore": ["tests/**", "dist/**", "site/**", "web/**", "docs/**"]
+}

@@ -15,6 +15,9 @@ Every user-facing string, label, caption, and status message exists **to communi
   - Instead of `"Preferences saved locally on this device"`, write `"Saved to this device"`.
   - Instead of `"Dispatched email"`, write `"Sent!"`.
 
+## UI writing
+Buttons are the verb and the thing ("Save preferences"), errors say what happened and how to fix it in two sentences or fewer, never "Are you sure?", Sentence case, numerals, no "please" in controls. One name per concept (sign in, sign out, email reminders). Terms and names: `ux-writing.json`.
+
 ## Learned User Preferences
 - Prefer established UI libraries (such as ReactBits) for marketing-site controls, switchers, and effects instead of fragile custom widgets.
 - Avoid cringey marketing copy, permission/stats badge clusters, and tiny hard-to-read body text on the public site.

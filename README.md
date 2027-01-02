@@ -22,6 +22,25 @@ The public website Worker can add a lightweight first-visit human check before t
 
 Never commit real key values. For local development, copy `.dev.vars.example` to `.dev.vars` and fill in either real development keys or Cloudflare's published dummy test keys. If either variable is absent, the Worker logs a note and serves the site normally without the check so local rendering is never blocked. In Cloudflare, configure the site key as a Worker variable and the secret key as a Worker secret for the `betterquest` Worker.
 
+## Email reminders (optional, off by default)
+
+Until the email-reminder choice is decided, each Quest page load opens a **Set up your preferences** modal over the page: Apple-style toggles for email reminders, daily digest, assignment tracker, question bookmarks, animations, and dark mode. Saving an address turns reminders on; choosing **Turn off email reminders** settles the choice and the prompt stops. **Remind me later** (or closing any other way) leaves it unsettled, so it prompts again on the next load. The same choices remain available anytime in **BetterQuest → Email reminders**.
+
+Schedules: **Due within 24 hours** (the default — one email per assignment when its deadline enters the next 24 hours, overdue included) or **Daily digest** (one email a day with everything pending). The extension syncs the pending list to the site Worker (`/__reminders/sync`) only while reminders are on; turning them off deletes the subscription. A new address stays unconfirmed until the user opens the confirmation link in the first email, so reminders cannot be pointed at someone else's inbox silently.
+
+**EasyAccess sign-in.** Entering an email in setup does not just subscribe that address: verifying the one-time code signs the user in with — or creates — their shared IEXDevs EasyAccess account (the same Supabase Auth project UTMAX and bIDA use; the Worker brokers `POST /__easyaccess/otp` and `/__easyaccess/verify`, and pages never see session tokens, which stay in the background worker's storage). While signed in, a limited preference slice (theme, feature toggles, email-reminder choice) syncs through `GET|PUT /__easyaccess/preferences` so it follows the account across devices; coursework, answers, bookmarks, and streak history are never synced. **Sign in with IEX** in setup opens [iexdevs.com/easyaccess](https://iexdevs.com/easyaccess) for users who already have an account.
+
+Server setup (the `REMINDERS` KV namespace is created and bound in `wrangler.jsonc`; the site works normally without the remaining steps):
+
+1. Set the Brevo secret locally with the Wrangler CLI: `npx wrangler secret put BREVO_API_KEY` (Brevo is the shared IEXDevs sender, from `auth@iexdevs.com`).
+2. Deploy with `npm run site:deploy`. The Worker declares an hourly cron trigger; due-soon checks run on every pass and the daily digest sends at 13:00 UTC.
+
+Pending means known-incomplete cached assignments that are not completed in Quest, manually marked done, or fully answered according to stored per-question progress. Answer values are never sent — only assignment titles, course titles, deadlines, and Quest links.
+
+## Answered-state caching
+
+Each full read of a homework response table stores a per-question snapshot (stable row IDs, question numbers, answered flags, attempt counts — never answer values) in local state. On later loads, the rows Quest has already rendered are compared with that snapshot; when a complete snapshot matches exactly, the workspace trusts it and skips expanding the virtualized table, while the tracker's pending/completed views and email list reuse the same snapshot. Any disagreement (a moved attempt count, a newly unanswered row, an unknown row) forces a full read and refreshes the snapshot. All-answered is never claimed from a partial rendered window alone.
+
 Manifest V3 Chrome extension: a global assignment overview enhances `/student/courses`, department-aware artwork replaces generic course thumbnails, Upcoming Assignments remains in the empty course-info column after Meets, and response-table questions have local bookmark icons. BetterQuest's compact top-right menu contains the original Quest account links, feature switches, persistent dark mode, and Saved Questions. Verified assessment pages gain a full-height PDF response workspace or polished slide choices; study capture remains disabled.
 
 ## Privacy policy hosting
@@ -127,6 +146,6 @@ npm run build
 
 Regression fixtures include sanitized assignment and response-table HTML. Tests cover source IDs, manual completion, department artwork, assessment synchronization without automatic submission, dark question surfaces, compact navigation, persistence, cloned/recycled rows, grouped links, and cleanup. Live authenticated Quest was inspected read-only for selector and layout verification.
 
-The only API permission is `storage`, used for personal data in this Chrome profile. No broad host permissions, external services, remote assets, crawling, answer extraction, or automatic submission was added. Existing schema-v1 records without completion overrides remain compatible. Reload the extension and refresh Quest after rebuilding.
+The API permission is `storage`, used for personal data in this Chrome profile, plus a single host permission for `betterquest.iexdevs.com` used only by the opt-in email-reminder sync. No other external services, remote assets, crawling, answer extraction, or automatic submission was added. Existing schema-v1 records without completion overrides or progress snapshots remain compatible. Reload the extension and refresh Quest after rebuilding.
 
 Read the [architecture](docs/ARCHITECTURE.md), [integration checklist](docs/INTEGRATION_CHECKLIST.md), and [study export schema](docs/study-export.schema.json). The supplied HTML was treated as reference data only: its scripts were not executed and third-party extension components were not copied. PDF-document internals, exact page mapping, slide-mode bookmarking, and study capture remain out of scope.

@@ -4,8 +4,20 @@
   "compatibility_date": "2026-10-09",
   "main": "worker/index.ts",
   "vars": {
-    "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAFFrbN2QT6tXZ0_h"
+    "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAFFrbN2QT6tXZ0_h",
+    "EMAIL_FROM": "BetterQuest <auth@iexdevs.com>",
+    "NEXT_PUBLIC_SUPABASE_URL": "https://dwzlgyyblmrqtrfjmfnk.supabase.co",
+    "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_7e26qV7LweEXblxl3Arekw_GUTnA6iR"
   },
+  "triggers": {
+    "crons": ["0 * * * *"]
+  },
+  // Email reminders store subscriptions in KV. Sending goes through Brevo
+  // (the shared IEXDevs sender) and needs a BREVO_API_KEY secret (see
+  // README); without it, subscriptions stay pending confirmation.
+  "kv_namespaces": [
+    { "binding": "REMINDERS", "id": "917bea40ab5f42b8885424dd19d90894" }
+  ],
   "assets": {
     "directory": "site",
     "binding": "ASSETS",

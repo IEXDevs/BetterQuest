@@ -2,3 +2,7 @@
 # Leave blank or omit the file to run in degraded local mode without the human check.
 NEXT_PUBLIC_TURNSTILE_SITE_KEY=
 TURNSTILE_SECRET_KEY=
+# Optional homework email reminders (Brevo, the shared IEXDevs sender).
+# The REMINDERS KV namespace is bound in wrangler.jsonc; set the Brevo key here.
+BREVO_API_KEY=
+EMAIL_FROM=BetterQuest <auth@iexdevs.com>

@@ -47,7 +47,7 @@ test('BetterQuest privacy page matches the extension data boundary', async () =>
   assert.match(text, /automatic extension error/i);
   assert.match(text, /do(?:es)? not include.*submitted answers.*coursework text/is);
   assert.match(text, /EasyAccess/);
-  assert.match(text, /currently available only in UTMAX/i);
+  assert.match(text, /shared IEXDevs login/i);
   assert.match(text, /coarse.*location|general.*location/i);
   assert.match(text, /connection quality|internet speed/i);
   assert.match(text, /API.*request.*hour/i);

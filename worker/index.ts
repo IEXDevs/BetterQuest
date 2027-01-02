@@ -1,4 +1,9 @@
+import { handleReminderConfirm, handleReminderSync, handleReminderUnsubscribe, runReminderSchedule, type ReminderEnv } from './reminders';
+import { handleEasyAccessOtp, handleEasyAccessPreferences, handleEasyAccessVerify, type EasyAccessEnv } from './easyaccess';
+
 const VERIFY_PATH = '/__turnstile/verify';
+const REMINDERS_PREFIX = '/__reminders/';
+const EASYACCESS_PREFIX = '/__easyaccess/';
 const HUMAN_COOKIE_NAME = 'bq_human';
 const HUMAN_COOKIE_MAX_AGE_SECONDS = 24 * 60 * 60;
 const TURNSTILE_TOKEN_MAX_LENGTH = 2048;
@@ -18,7 +23,7 @@ export type TurnstileEnv = {
   NEXT_PUBLIC_TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   TURNSTILE_VERIFY_RATE_LIMITER?: RateLimitBinding;
-};
+} & ReminderEnv & EasyAccessEnv;
 
 type TurnstileSiteverifyResult = {
   success?: boolean;
@@ -32,6 +37,18 @@ export async function handleRequest(request: Request, env: TurnstileEnv): Promis
   const url = new URL(request.url);
   if (url.pathname === VERIFY_PATH) {
     return handleVerification(request, env);
+  }
+  if (url.pathname.startsWith(EASYACCESS_PREFIX)) {
+    if (url.pathname === '/__easyaccess/otp') return handleEasyAccessOtp(request, env);
+    if (url.pathname === '/__easyaccess/verify') return handleEasyAccessVerify(request, env);
+    if (url.pathname === '/__easyaccess/preferences') return handleEasyAccessPreferences(request, env);
+    return jsonResponse({ ok: false, error: 'not_found' }, 404);
+  }
+  if (url.pathname.startsWith(REMINDERS_PREFIX)) {
+    if (url.pathname === '/__reminders/sync') return handleReminderSync(request, env);
+    if (url.pathname === '/__reminders/unsubscribe') return handleReminderUnsubscribe(request, env);
+    if (url.pathname === '/__reminders/confirm') return handleReminderConfirm(request, env);
+    return jsonResponse({ ok: false, error: 'not_found' }, 404);
   }
 
   const assetResponse = await env.ASSETS.fetch(request);
@@ -362,4 +379,8 @@ function noteDegradedMode(): void {
 
 export default {
   fetch: handleRequest,
+  scheduled: async (_event: unknown, env: TurnstileEnv) => {
+    const result = await runReminderSchedule(env);
+    if (result.checked) console.info(`Reminder pass checked ${result.checked} subscription(s), sent ${result.sent}.`);
+  },
 };

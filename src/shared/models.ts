@@ -6,7 +6,57 @@ export type FeatureName = 'assignments' | 'bookmarks' | 'animations' | 'celebrat
 export interface FeaturePreferences { assignments?: boolean; bookmarks?: boolean; animations?: boolean; celebrations?: boolean; whimsy?: boolean }
 /** Per-course backdrop picks keyed by course art key (code#unique). */
 export type CourseEffectPreferences = Record<string, string>;
-export interface Preferences { theme: ThemePreference; features?: FeaturePreferences; courseEffects?: CourseEffectPreferences }
+export type EmailReminderMode = 'due-soon' | 'daily';
+
+export interface EmailReminderPreferences {
+  email: string;
+  /** 'due-soon' (default) emails once when homework is due within 24 hours;
+   *  'daily' emails a digest of all pending homework once a day. */
+  mode: EmailReminderMode;
+  /** Opaque per-install credential for syncing the pending list and unsubscribing. */
+  token: string;
+}
+
+export interface Preferences { theme: ThemePreference; features?: FeaturePreferences; courseEffects?: CourseEffectPreferences; emailReminders?: EmailReminderPreferences; /** The setup prompt was answered with "no email reminders". */
+  emailRemindersSkipped?: boolean }
+
+/** True once the reminder setup has been decided one way or the other, so the
+ *  per-load setup prompt stops asking. */
+export function emailReminderSetupComplete(preferences?: Preferences | null): boolean {
+  return Boolean(preferences?.emailReminders || preferences?.emailRemindersSkipped);
+}
+
+/** The slice of preferences synced to the signed-in EasyAccess account.
+ *  Session tokens are never part of this — they stay on the device. */
+export interface SyncedPreferences {
+  theme?: ThemePreference;
+  features?: FeaturePreferences;
+  emailReminders?: EmailReminderPreferences | null;
+  emailRemindersSkipped?: boolean;
+}
+
+export function syncedPreferencesFrom(preferences: Preferences): SyncedPreferences {
+  return {
+    theme: preferences.theme,
+    ...(preferences.features ? { features: { ...preferences.features } } : {}),
+    ...(preferences.emailReminders ? { emailReminders: { ...preferences.emailReminders } } : {}),
+    ...(preferences.emailRemindersSkipped ? { emailRemindersSkipped: true } : {}),
+  };
+}
+
+/** One response row remembered from a full read: stable ID and attempts only, never an answer value. */
+export interface AssignmentProgressQuestion {
+  id: string;
+  number: number;
+  answered: boolean;
+  attempts: number;
+}
+
+export interface AssignmentProgress {
+  assignmentId: AssignmentId;
+  questions: AssignmentProgressQuestion[];
+  observedAt: string;
+}
 export function featurePreferences(preferences?: Preferences | null): { assignments: boolean; bookmarks: boolean; animations: boolean; celebrations: boolean; whimsy: boolean } {
   const current = preferences?.features;
   return { assignments: current?.assignments ?? true, bookmarks: current?.bookmarks ?? true, animations: current?.animations ?? true, celebrations: current?.celebrations ?? true, whimsy: current?.whimsy ?? false };
@@ -123,6 +173,10 @@ export interface LocalState {
   cache: { courses: Course[]; assignments: Assignment[]; pages: CachedPage[]; refreshRequestedAt: string | null };
   /** User-owned corrections; observed Quest status remains unchanged in the cache. */
   completionOverrides?: Partial<Record<AssignmentId, true>>;
+  /** Last trustworthy per-question answered read per assignment. Lets later loads
+   *  (and the tracker/email list) know when every question is answered without
+   *  re-reading the whole homework page. */
+  progress?: Partial<Record<AssignmentId, AssignmentProgress>>;
   bookmarks: Bookmark[];
   study: StudyRecord[];
   preferences: Preferences;

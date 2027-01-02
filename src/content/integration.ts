@@ -8,6 +8,8 @@ import { BookmarkService } from '../features/bookmarks/service';
 import { createSavedQuestionsView } from '../features/bookmarks/saved-view';
 import { findSavedQuestionsNavbar } from '../adapters/quest/saved-questions-placement';
 import { createSettingsMenu } from '../features/settings/menu';
+import { createPreferencesSetupModal } from '../features/settings/setup-modal';
+import { emailReminderSetupComplete } from '../shared/models';
 import { flushPendingStreakCredit } from '../features/streak/pending-credit';
 
 export interface Integration { reconcile: () => void; dispose: () => void }
@@ -19,6 +21,8 @@ export function startIntegration(document: Document, window: Window, options: { 
   let navigation: ReturnType<typeof createNavigationButton> | null = null;
   let savedView: ReturnType<typeof createSavedQuestionsView> | undefined;
   let settings: ReturnType<typeof createSettingsMenu> | undefined;
+  let setupModal: ReturnType<typeof createPreferencesSetupModal> | undefined;
+  let setupPromptChecked = false;
   let navShell: { navbar: HTMLElement; dispose: () => void } | undefined;
   let lastUrl = window.location.href;
   const bookmarkService = new BookmarkService(options.run || execute);
@@ -28,6 +32,7 @@ export function startIntegration(document: Document, window: Window, options: { 
   // Remove orphaned hosts from a previous injection, without touching Quest nodes.
   document.querySelectorAll('[data-betterquest="navigation"], [data-betterquest="panel"], [data-betterquest="saved-questions"]').forEach(node => node.remove());
   function unmount() {
+    setupModal?.dispose(); setupModal = undefined;
     settings?.dispose(); settings = undefined;
     savedView?.dispose(); savedView = undefined;
     navigation?.host.remove();
@@ -91,6 +96,16 @@ export function startIntegration(document: Document, window: Window, options: { 
       settings = createSettingsMenu(navigation.host, navigation.button, options.run || execute, options.subscribe || subscribeLocal,
         { saved: openSaved, upcoming: () => features.focusAssignments(), hasUpcoming: () => features.hasAssignmentSection(), darkAvailable: features.darkAvailable,
           questLinks: () => questNavigationLinks(document) }, navigation.questButton);
+      setupModal = createPreferencesSetupModal(document, options.run || execute, { darkAvailable: features.darkAvailable });
+    }
+    // One prompt per page load, until the email-reminder choice is decided.
+    if (setupModal && !setupPromptChecked) {
+      setupPromptChecked = true;
+      void (options.run || execute)({ kind: 'state:read' }).then(state => {
+        if (!disposed && setupModal && isStudentPage(window.location.href) && !emailReminderSetupComplete(state.preferences)) {
+          setupModal.open(state.preferences);
+        }
+      }).catch(() => undefined);
     }
     const items = target.before;
     const nameItem = [...items.children].find(item => !item.hasAttribute('data-betterquest') && item.querySelector(':scope > span.qh-nav-link'));
