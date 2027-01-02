@@ -10,7 +10,7 @@ import { buildReminderSyncPayload } from '../src/features/email-reminders/sync';
 import { createSettingsMenu } from '../src/features/settings/menu';
 import { assignmentId } from '../src/shared/identity';
 import { handleRequest, type TurnstileEnv } from '../worker/index.js';
-import { runReminderSchedule, type ReminderKV, type ReminderSubscription } from '../worker/reminders.js';
+import { buildReminderEmail, remindersStateEmail, runReminderSchedule, type ReminderKV, type ReminderSubscription } from '../worker/reminders.js';
 import { course, assignment, now } from './fixtures/models';
 
 function stateWith(overrides: Partial<LocalState> = {}): LocalState {
@@ -342,6 +342,30 @@ test('a verified stored complete snapshot skips the full table expansion on load
     workspace.dispose();
     dom.window.close();
   }
+});
+
+test('reminder emails carry the IEXDevs tools footer, unsubscribe link, and help line', () => {
+  const built = buildReminderEmail(
+    [pendingItem('a1', '2026-10-09T05:00:00.000Z')],
+    'due-soon',
+    new Date('2026-10-08T18:00:00Z'),
+    'https://betterquest.iexdevs.com/__reminders/unsubscribe?token=tok123',
+  );
+  assert.match(built.html, /More from IEXDevs/);
+  assert.match(built.html, /iex-banner\.gif/);
+  assert.match(built.html, /Plan courses/);
+  assert.match(built.html, /https:\/\/utmax\.tech/);
+  assert.match(built.html, /https:\/\/bida\.iexdevs\.com/);
+  assert.match(built.html, /Unsubscribe from these emails/);
+  assert.match(built.html, /admin@iexdevs\.com/);
+  assert.match(built.text, /More from IEXDevs:/);
+  const on = remindersStateEmail('on', 'daily', 'sam@example.edu');
+  assert.equal(on.subject, 'Email reminders on');
+  assert.match(on.text, /digest email a day/);
+  assert.equal(on.replyTo, 'admin@iexdevs.com');
+  const off = remindersStateEmail('off', 'due-soon', 'sam@example.edu');
+  assert.equal(off.subject, 'Email reminders turned off');
+  assert.match(off.html, /More from IEXDevs/);
 });
 
 test('worker rejects malformed syncs, degrades without KV, and unsubscribe deletes the subscription', async () => {

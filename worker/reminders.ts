@@ -14,6 +14,49 @@ export interface ReminderEnv {
   /** Inbox replies land in. betterquest@ itself is unmonitored, so replies
    *  route to the central IEXDevs admin address by default. */
   EMAIL_REPLY_TO?: string;
+  SITE_ORIGIN?: string;
+}
+
+const SITE_ORIGIN_DEFAULT = 'https://betterquest.iexdevs.com';
+
+export const IEXDEV_TOOLS = [
+  { name: 'UTMAX', letter: 'U', color: '#4f46e5', url: 'https://utmax.tech', category: 'Plan courses', description: 'Course planning and registration help.' },
+  { name: 'bIDA', letter: 'b', color: '#0891b2', url: 'https://bida.iexdevs.com', category: 'Audit your degree', description: 'See how completed courses count toward your degree.' },
+  { name: 'UTMap', letter: 'M', color: '#d97706', url: 'https://utmap.app', category: 'Navigate campus', description: 'Maps, routes, and places around UT Austin.' },
+  { name: 'BetterQuest', letter: 'B', color: '#111827', url: 'https://betterquest.iexdevs.com', category: 'Track homework', description: 'Deadlines, streaks, and reminders for every course.' },
+] as const;
+
+function toolCardHtml(tool: (typeof IEXDEV_TOOLS)[number]): string {
+  return `<div style="border:1px solid #e4e4e7;border-radius:14px;padding:18px 12px 16px;background:#ffffff;height:100%">
+      <div style="font-size:15px;font-weight:700;color:#09090b">${tool.category}</div>
+      <div style="font-size:12.5px;line-height:1.5;color:#71717a;margin-top:4px">${tool.description}</div>
+      <a href="${tool.url}" style="text-decoration:none;color:#27272a;display:inline-block;margin-top:14px">
+        <div style="width:40px;height:40px;border-radius:50%;background:${tool.color};color:#ffffff;font-size:16px;font-weight:700;line-height:40px;text-align:center;margin:0 auto">${tool.letter}</div>
+        <div style="margin-top:6px;font-size:13px;font-weight:650">${tool.name}</div>
+      </a>
+    </div>`;
+}
+
+export function toolsFooterHtml(unsubscribeUrl?: string): string {
+  const rows = [IEXDEV_TOOLS.slice(0, 2), IEXDEV_TOOLS.slice(2)].map(pair =>
+    `<tr>${pair.map(tool => `<td width="50%" valign="top" style="padding:6px">${toolCardHtml(tool)}</td>`).join('')}</tr>`,
+  ).join('');
+  const unsubscribe = unsubscribeUrl
+    ? `<p style="margin:14px 0 0;font-size:12px"><a href="${escapeHtml(unsubscribeUrl)}" style="color:#71717a;text-decoration:underline;text-underline-offset:2px">Unsubscribe from these emails</a></p>`
+    : '';
+  return `<div style="margin-top:28px;text-align:center">
+      <a href="https://iexdevs.com" style="text-decoration:none;color:#09090b">
+        <div style="font-size:13px;font-weight:800;letter-spacing:.22em">IEXDEVS</div>
+      </a>
+      <div style="font-size:20px;font-weight:750;color:#09090b;margin-top:10px">More from IEXDevs</div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:0;margin-top:14px">${rows}</table>
+      ${unsubscribe}
+    </div>`;
+}
+
+export function toolsFooterText(unsubscribeUrl?: string): string {
+  const lines = IEXDEV_TOOLS.map(tool => `${tool.category} — ${tool.name}: ${tool.url}`).join('\n');
+  return `IEXDevs: https://iexdevs.com\n\nMore from IEXDevs:\n${lines}${unsubscribeUrl ? `\n\nUnsubscribe: ${unsubscribeUrl}` : ''}`;
 }
 
 export const DEFAULT_REPLY_TO = 'admin@iexdevs.com';
@@ -170,7 +213,7 @@ function deadlineText(item: ReminderPendingItem): string {
     : item.deadlineLabel || 'No deadline listed';
 }
 
-export function buildReminderEmail(items: ReminderPendingItem[], mode: EmailReminderModeValue, now: Date = new Date()): { subject: string; text: string; html: string } {
+export function buildReminderEmail(items: ReminderPendingItem[], mode: EmailReminderModeValue, now: Date = new Date(), unsubscribeUrl?: string): { subject: string; text: string; html: string } {
   const heading = mode === 'daily' ? 'Your pending homework' : 'Homework due within 24 hours';
   const subject = `${heading}: ${items.length} ${items.length === 1 ? 'assignment' : 'assignments'}`;
   const intro = mode === 'daily'
@@ -180,7 +223,7 @@ export function buildReminderEmail(items: ReminderPendingItem[], mode: EmailRemi
     const when = item.deadlineIso ? `${dueLabel(item, now).label} · ${deadlineText(item)}` : deadlineText(item);
     return `${item.title}${item.courseTitle ? ` (${item.courseTitle})` : ''}\n${when}\n${item.url}`;
   });
-  const text = `BetterQuest Notifications\n\n${heading}\n${intro}\n\n${lines.join('\n\n')}\n\n${HELP_LINE_TEXT}\nYou’re receiving this because you turned on homework email reminders in BetterQuest. Turn them off anytime in BetterQuest settings on Quest.`;
+  const text = `BetterQuest Notifications\n\n${heading}\n${intro}\n\n${lines.join('\n\n')}\n\n${HELP_LINE_TEXT}\nYou’re receiving this because you turned on homework email reminders in BetterQuest. Turn them off anytime in BetterQuest settings on Quest.\n\n${toolsFooterText(unsubscribeUrl)}`;
   const rows = items.map(item => {
     const due = dueLabel(item, now);
     const course = item.courseTitle ? `<span style="color:#71717a;font-size:13px"> · ${escapeHtml(item.courseTitle)}</span>` : '';
@@ -191,30 +234,74 @@ export function buildReminderEmail(items: ReminderPendingItem[], mode: EmailRemi
   }).join('');
   const html = `<div style="background:#f4f4f5;padding:28px 12px;font-family:system-ui,-apple-system,sans-serif">
     <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:16px;padding:28px 26px;color:#09090b">
+      <img src="https://betterquest.iexdevs.com/email/iex-banner.gif" alt="IEXDevs" width="504" style="display:block;width:100%;height:auto;border-radius:12px;margin:0 0 20px">
       <div style="font-size:13px;font-weight:700;letter-spacing:.02em;color:#71717a">BetterQuest Notifications</div>
       <h1 style="font-size:20px;line-height:1.3;margin:10px 0 6px">${heading}</h1>
       <p style="margin:0;color:#52525b;font-size:14px;line-height:1.55">${intro}</p>
       <div style="margin-top:8px">${rows}</div>
       <p style="margin:20px 0 0;padding-top:16px;border-top:1px solid #ececee;color:#52525b;font-size:13px;line-height:1.55">${HELP_LINE_HTML}</p>
       <p style="margin:10px 0 0;color:#a1a1aa;font-size:12px;line-height:1.55">You’re receiving this because you turned on homework email reminders in BetterQuest. Turn them off anytime in BetterQuest settings on Quest.</p>
+      ${toolsFooterHtml(unsubscribeUrl)}
     </div>
   </div>`;
   return { subject, text, html };
 }
 
 function confirmationEmail(confirmUrl: string): OutboundEmail {
-  const text = `Confirm your BetterQuest homework email reminders by opening this link:\n${confirmUrl}\n\nIf you didn’t ask for this, ignore this email — no reminders will be sent.\n\n${HELP_LINE_TEXT}`;
+  const text = `Confirm your BetterQuest homework email reminders by opening this link:\n${confirmUrl}\n\nIf you didn’t ask for this, ignore this email — no reminders will be sent.\n\n${HELP_LINE_TEXT}\n\n${toolsFooterText()}`;
   const html = `<div style="background:#f4f4f5;padding:28px 12px;font-family:system-ui,-apple-system,sans-serif">
     <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:16px;padding:28px 26px;color:#09090b">
+      <img src="https://betterquest.iexdevs.com/email/iex-banner.gif" alt="IEXDevs" width="504" style="display:block;width:100%;height:auto;border-radius:12px;margin:0 0 20px">
       <div style="font-size:13px;font-weight:700;letter-spacing:.02em;color:#71717a">BetterQuest Notifications</div>
       <h1 style="font-size:20px;line-height:1.3;margin:10px 0 6px">Confirm your email reminders</h1>
       <p style="margin:0;color:#52525b;font-size:14px;line-height:1.55">Confirm to start receiving pending homework reminders at this address.</p>
-      <p style="margin:22px 0 4px"><a href="${escapeHtml(confirmUrl)}" style="display:inline-block;background:#09090b;color:#ffffff;text-decoration:none;font-weight:650;font-size:15px;padding:12px 24px;border-radius:999px">Confirm reminders</a></p>
+      <p style="margin:22px 0 4px;text-align:center"><a href="${escapeHtml(confirmUrl)}" style="display:inline-block;background:#09090b;color:#ffffff;text-decoration:none;font-weight:650;font-size:15px;padding:12px 24px;border-radius:999px">Confirm reminders</a></p>
       <p style="margin:18px 0 0;padding-top:16px;border-top:1px solid #ececee;color:#52525b;font-size:13px;line-height:1.55">If you didn’t ask for this, ignore this email — no reminders will be sent.</p>
       <p style="margin:10px 0 0;color:#a1a1aa;font-size:12px;line-height:1.55">${HELP_LINE_HTML}</p>
+      ${toolsFooterHtml()}
     </div>
   </div>`;
   return { to: '', subject: 'Confirm your BetterQuest email reminders', text, html, replyTo: DEFAULT_REPLY_TO };
+}
+
+function emailShell(heading: string, bodyHtml: string): string {
+  return `<div style="background:#f4f4f5;padding:28px 12px;font-family:system-ui,-apple-system,sans-serif">
+    <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:16px;padding:28px 26px;color:#09090b">
+      <img src="https://betterquest.iexdevs.com/email/iex-banner.gif" alt="IEXDevs" width="504" style="display:block;width:100%;height:auto;border-radius:12px;margin:0 0 20px">
+      <div style="font-size:13px;font-weight:700;letter-spacing:.02em;color:#71717a">BetterQuest Notifications</div>
+      <h1 style="font-size:20px;line-height:1.3;margin:10px 0 6px">${heading}</h1>
+      ${bodyHtml}
+    </div>
+  </div>`;
+}
+
+/** Sent when reminders switch on (after confirm) or off (settings/unsubscribe). */
+export function remindersStateEmail(kind: 'on' | 'off', mode: EmailReminderModeValue, to: string): OutboundEmail {
+  const scheduleText = mode === 'daily'
+    ? 'One digest email a day with everything pending.'
+    : 'One email when an assignment is due within 24 hours, including overdue work.';
+  if (kind === 'on') {
+    return {
+      to,
+      replyTo: DEFAULT_REPLY_TO,
+      subject: 'Email reminders on',
+      text: `BetterQuest Notifications\n\nYou’re on.\n\n${scheduleText}\nYour first reminder arrives as soon as homework is pending${mode === 'daily' ? ' at the next daily digest' : ' and due within 24 hours'}.\n\n${HELP_LINE_TEXT}\n\n${toolsFooterText()}`,
+      html: emailShell('You’re on.', `<p style="margin:0;color:#52525b;font-size:14px;line-height:1.55">${scheduleText}</p>
+      <p style="margin:12px 0 0;color:#52525b;font-size:14px;line-height:1.55">Your first reminder arrives as soon as homework is pending${mode === 'daily' ? ' at the next daily digest' : ' and due within 24 hours'}.</p>
+      <p style="margin:18px 0 0;padding-top:16px;border-top:1px solid #ececee;color:#52525b;font-size:13px;line-height:1.55">${HELP_LINE_HTML}</p>
+      ${toolsFooterHtml()}`),
+    };
+  }
+  return {
+    to,
+    replyTo: DEFAULT_REPLY_TO,
+    subject: 'Email reminders turned off',
+    text: `BetterQuest Notifications\n\nReminders off.\n\nYou turned off BetterQuest homework email reminders. We won’t email you about homework anymore.\n\nChanged your mind? Turn them back on anytime in BetterQuest settings on Quest.\n\n${HELP_LINE_TEXT}\n\n${toolsFooterText()}`,
+    html: emailShell('Reminders off.', `<p style="margin:0;color:#52525b;font-size:14px;line-height:1.55">You turned off BetterQuest homework email reminders. We won’t email you about homework anymore.</p>
+      <p style="margin:12px 0 0;color:#52525b;font-size:14px;line-height:1.55">Changed your mind? Turn them back on anytime in BetterQuest settings on Quest.</p>
+      <p style="margin:18px 0 0;padding-top:16px;border-top:1px solid #ececee;color:#52525b;font-size:13px;line-height:1.55">${HELP_LINE_HTML}</p>
+      ${toolsFooterHtml()}`),
+  };
 }
 
 export async function handleReminderSync(request: Request, env: ReminderEnv, send: SendEmail = sendViaBrevo): Promise<Response> {
@@ -264,7 +351,7 @@ async function deleteSubscription(env: ReminderEnv, token: string): Promise<bool
   return true;
 }
 
-export async function handleReminderUnsubscribe(request: Request, env: ReminderEnv): Promise<Response> {
+export async function handleReminderUnsubscribe(request: Request, env: ReminderEnv, send: SendEmail = sendViaBrevo): Promise<Response> {
   if (!env.REMINDERS) return json({ ok: false, error: 'reminders_not_configured' }, 503);
   if (rateLimited(request)) return json({ ok: false, error: 'rate_limited' }, 429);
   let token: string | null = new URL(request.url).searchParams.get('token');
@@ -277,7 +364,11 @@ export async function handleReminderUnsubscribe(request: Request, env: ReminderE
     return json({ ok: false, error: 'method_not_allowed' }, 405);
   }
   if (!token || !validToken(token)) return json({ ok: false, error: 'invalid_token' }, 400);
+  const existing = await readSubscription(env, token);
   await deleteSubscription(env, token);
+  if (existing?.email) {
+    await send(env, remindersStateEmail('off', existing.mode, existing.email)).catch(() => false);
+  }
   if (request.method === 'GET') {
     return new Response('<!doctype html><title>Unsubscribed | BetterQuest</title><p style="font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem">You are unsubscribed from BetterQuest homework reminders.</p>', {
       headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
@@ -286,7 +377,7 @@ export async function handleReminderUnsubscribe(request: Request, env: ReminderE
   return json({ ok: true });
 }
 
-export async function handleReminderConfirm(request: Request, env: ReminderEnv): Promise<Response> {
+export async function handleReminderConfirm(request: Request, env: ReminderEnv, send: SendEmail = sendViaBrevo): Promise<Response> {
   if (!env.REMINDERS) return json({ ok: false, error: 'reminders_not_configured' }, 503);
   if (rateLimited(request)) return json({ ok: false, error: 'rate_limited' }, 429);
   const confirmToken = new URL(request.url).searchParams.get('token');
@@ -302,6 +393,7 @@ export async function handleReminderConfirm(request: Request, env: ReminderEnv):
   delete subscription.confirmToken;
   await writeSubscription(env, subscription);
   await env.REMINDERS.delete(confirmKey(confirmToken));
+  await send(env, remindersStateEmail('on', subscription.mode, subscription.email)).catch(() => false);
   return page('Email reminders confirmed. Pending homework will be emailed as chosen in BetterQuest.');
 }
 
@@ -333,7 +425,8 @@ export async function runReminderSchedule(env: ReminderEnv, now: Date = new Date
           return subscription.notified[`${item.id}|${item.deadlineIso}`] !== true;
         });
         if (due.length) {
-          const message = buildReminderEmail(due, 'due-soon');
+          const origin = (env.SITE_ORIGIN?.trim() || SITE_ORIGIN_DEFAULT).replace(/\/+$/, '');
+          const message = buildReminderEmail(due, 'due-soon', now, `${origin}/__reminders/unsubscribe?token=${encodeURIComponent(subscription.token)}`);
           if (await send(env, { to: subscription.email, replyTo: DEFAULT_REPLY_TO, ...message })) {
             sent += 1;
             for (const item of due) subscription.notified[`${item.id}|${item.deadlineIso}`] = true;
@@ -343,7 +436,8 @@ export async function runReminderSchedule(env: ReminderEnv, now: Date = new Date
       } else if (now.getUTCHours() === DAILY_DIGEST_HOUR_UTC) {
         const today = now.toISOString().slice(0, 10);
         if (subscription.pending.length && subscription.lastDailyDate !== today) {
-          const message = buildReminderEmail(subscription.pending, 'daily');
+          const origin = (env.SITE_ORIGIN?.trim() || SITE_ORIGIN_DEFAULT).replace(/\/+$/, '');
+          const message = buildReminderEmail(subscription.pending, 'daily', now, `${origin}/__reminders/unsubscribe?token=${encodeURIComponent(subscription.token)}`);
           if (await send(env, { to: subscription.email, replyTo: DEFAULT_REPLY_TO, ...message })) {
             sent += 1;
             subscription.lastDailyDate = today;
