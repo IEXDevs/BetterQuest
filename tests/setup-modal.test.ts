@@ -25,6 +25,7 @@ function harness(signedInEmail: string | null = null) {
           case 'betterquest:easyaccess:otp': return { ok: true };
           case 'betterquest:easyaccess:verify': return { ok: true, email: message.email };
           case 'betterquest:easyaccess:signout': return { ok: true };
+          case 'betterquest:easyaccess:oauth': return { ok: true };
           case 'betterquest:easyaccess:pull': return { ok: false };
           default: return { ok: false };
         }

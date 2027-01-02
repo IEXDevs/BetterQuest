@@ -53,6 +53,12 @@ export async function verifyEasyAccessCode(email: string, code: string, doc?: Do
   return result?.ok && result.email ? { ok: true, email: result.email } : { ok: false, error: result?.error };
 }
 
+/** Starts a provider OAuth flow in a new tab (background opens it). */
+export async function startEasyAccessOAuth(provider: string, doc?: Document): Promise<EasyAccessResult> {
+  const result = await ask<EasyAccessResult>(doc, { type: 'betterquest:easyaccess:oauth', provider });
+  return result?.ok ? { ok: true } : { ok: false, error: result?.error };
+}
+
 export async function signOutEasyAccess(doc?: Document): Promise<boolean> {
   const result = await ask<{ ok?: boolean }>(doc, { type: 'betterquest:easyaccess:signout' });
   return result?.ok === true;

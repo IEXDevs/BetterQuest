@@ -7,7 +7,7 @@ import {
 } from '../../shared/models';
 import { ThemePreferences, resolveTheme } from '../theme/preferences';
 import { APPLE_SWITCH_CSS, PRESSABLE_CSS, createAppleSwitch } from './controls';
-import { connectGoogleCalendar, disconnectGoogleCalendar, easyAccessStatus, googleCalendarStatus, pullSyncedPreferences, sendEasyAccessCode, signOutEasyAccess, verifyEasyAccessCode } from '../easyaccess/session';
+import { connectGoogleCalendar, disconnectGoogleCalendar, easyAccessStatus, googleCalendarStatus, pullSyncedPreferences, sendEasyAccessCode, signOutEasyAccess, startEasyAccessOAuth, verifyEasyAccessCode } from '../easyaccess/session';
 import { EASYACCESS_URL } from '../../shared/site';
 
 export interface PreferencesSetupModal {
@@ -243,6 +243,7 @@ export function createPreferencesSetupModal(
     .send-code-row { margin-top: 8px; }
     .calendar-box { padding: 15px 0 4px; }
     .calendar-btn { margin-top: 10px; }
+    .or-line { display: block; margin-top: 10px; text-align: center; color: var(--muted); font-size: 13px; text-decoration: underline; text-underline-offset: 2px; }
     .actions { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
     .primary {
       width: 100%;
@@ -369,8 +370,14 @@ export function createPreferencesSetupModal(
   const iexButton = document.createElement('button');
   iexButton.type = 'button';
   iexButton.className = 'iex-btn pressable';
-  iexButton.textContent = 'Sign in with IEX';
-  signedOutWrap.append(iexButton);
+  iexButton.textContent = 'Sign in with Google';
+  const easyAccessLink = document.createElement('a');
+  easyAccessLink.href = EASYACCESS_URL;
+  easyAccessLink.target = '_blank';
+  easyAccessLink.rel = 'noopener noreferrer';
+  easyAccessLink.className = 'or-line';
+  easyAccessLink.textContent = 'What is EasyAccess?';
+  signedOutWrap.append(iexButton, easyAccessLink);
   const signedInWrap = document.createElement('div');
   signedInWrap.className = 'signed-in-line';
   signedInWrap.hidden = true;
@@ -857,8 +864,32 @@ export function createPreferencesSetupModal(
       emailError.textContent = '';
     }
   }, { signal });
-  iexButton.addEventListener('click', () => {
-    try { document.defaultView?.open(EASYACCESS_URL, '_blank', 'noopener'); } catch { /* popup blocked — email path below still works */ }
+  iexButton.addEventListener('click', async () => {
+    if (accountBusy || accountEmail) return;
+    accountBusy = true;
+    try {
+      const started = await startEasyAccessOAuth('google', document);
+      if (!started.ok) {
+        emailError.textContent = started.error || 'Could not start Google sign-in. Try again.';
+        await flashButton(iexButton, false);
+        return;
+      }
+      for (let attempt = 0; attempt < 36 && !disposed && !host.hidden; attempt += 1) {
+        await new Promise(resolve => setTimeout(resolve, 2500));
+        const status = await easyAccessStatus(document).catch(() => ({ signedIn: false, email: null }));
+        if (status.signedIn && status.email) {
+          accountEmail = status.email;
+          paintAccount();
+          paintSummary();
+          paintCalendar();
+          await flashButton(iexButton, true, 'Signed in ✓');
+          return;
+        }
+      }
+      if (!disposed && !host.hidden) {
+        emailError.textContent = 'Google sign-in did not finish. Or use the email code below.';
+      }
+    } finally { accountBusy = false; }
   }, { signal });
   signOutButton.addEventListener('click', async () => {
     if (accountBusy) return;

@@ -41,6 +41,39 @@ try {
   });
 } catch { /* Lifecycle setup must not interrupt command handling. */ }
 
+// Magic-link sign-in landing page hands its GoTrue tokens to the extension
+// session (validated against GoTrue before anything is stored).
+chrome.runtime.onMessageExternal.addListener((message: unknown, sender, reply) => {
+  if (!object(message) || message.type !== 'betterquest:easyaccess:session' || !sender.url) return;
+  try {
+    const url = new URL(sender.url);
+    if (url.origin !== BETTERQUEST_SITE_ORIGIN || !url.pathname.startsWith('/__easyaccess/confirm')) return;
+  } catch { return; }
+  const accessToken = typeof message.accessToken === 'string' ? message.accessToken : '';
+  const refreshToken = typeof message.refreshToken === 'string' ? message.refreshToken : null;
+  if (!accessToken) { reply({ ok: false }); return; }
+  void access.then(async () => {
+    const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: { authorization: `Bearer ${accessToken}`, apikey: SUPABASE_PUBLISHABLE_KEY },
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => null);
+    if (!response?.ok) { reply({ ok: false }); return; }
+    const user = await response.json().catch(() => ({})) as { id?: unknown; email?: unknown };
+    if (typeof user.id !== 'string' || typeof user.email !== 'string') { reply({ ok: false }); return; }
+    const expiresIn = typeof message.expiresIn === 'number' && message.expiresIn > 0 ? message.expiresIn : 3600;
+    await setEasyAccessSession({
+      accessToken,
+      refreshToken,
+      expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString(),
+      email: user.email,
+      userId: user.id,
+    });
+    await pullSyncedPreferences().catch(() => undefined);
+    reply({ ok: true });
+  }).catch(() => reply({ ok: false }));
+  return true;
+});
+
 // The install page may read one boolean. Never forward web messages to the
 // Quest command handler or expose course data outside the extension.
 chrome.runtime.onMessageExternal.addListener((message: unknown, sender, reply) => {
@@ -266,6 +299,7 @@ type EasyAccessMessage =
   | { type: 'betterquest:easyaccess:status' }
   | { type: 'betterquest:easyaccess:otp'; email: string }
   | { type: 'betterquest:easyaccess:verify'; email: string; code: string }
+  | { type: 'betterquest:easyaccess:oauth'; provider: string }
   | { type: 'betterquest:easyaccess:signout' }
   | { type: 'betterquest:easyaccess:pull' };
 
@@ -280,6 +314,8 @@ function asEasyAccessMessage(value: unknown): EasyAccessMessage | null {
     case 'betterquest:easyaccess:verify':
       return typeof value.email === 'string' && emailAddress(value.email) && typeof value.code === 'string' && /^\d{4,10}$/.test(value.code)
         ? { type: value.type, email: value.email, code: value.code } : null;
+    case 'betterquest:easyaccess:oauth':
+      return value.provider === 'google' ? { type: value.type, provider: value.provider } : null;
     default: return null;
   }
 }
@@ -297,6 +333,20 @@ async function handleEasyAccessMessage(message: EasyAccessMessage): Promise<Reco
     }
     case 'betterquest:easyaccess:pull':
       return { ok: await pullSyncedPreferences() };
+    case 'betterquest:easyaccess:oauth': {
+      try {
+        const response = await workerEasyAccess('/__easyaccess/oauth-url', {
+          method: 'POST',
+          body: JSON.stringify({ provider: message.provider }),
+        });
+        const payload = await response.json().catch(() => ({})) as { url?: unknown; error?: unknown };
+        if (!response.ok || typeof payload.url !== 'string') {
+          return { ok: false, error: 'Could not start Google sign-in. Try again.' };
+        }
+        await chrome.tabs.create({ url: payload.url, active: true });
+        return { ok: true };
+      } catch { return { ok: false, error: 'Could not start Google sign-in. Try again.' }; }
+    }
     case 'betterquest:easyaccess:otp': {
       try {
         const response = await workerEasyAccess('/__easyaccess/otp', {

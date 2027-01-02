@@ -4,7 +4,7 @@ import type { Subscribe } from '../assignments/section';
 import { ThemePreferences, resolveTheme } from '../theme/preferences';
 import type { QuestNavigationLink } from '../../content/navigation';
 import { APPLE_SWITCH_CSS, PRESSABLE_CSS, createAppleSwitch } from './controls';
-import { connectGoogleCalendar, disconnectGoogleCalendar, easyAccessStatus, googleCalendarStatus, signOutEasyAccess } from '../easyaccess/session';
+import { connectGoogleCalendar, disconnectGoogleCalendar, easyAccessStatus, googleCalendarStatus, signOutEasyAccess, startEasyAccessOAuth } from '../easyaccess/session';
 
 export type MenuView = 'betterquest' | 'quest';
 
@@ -575,6 +575,20 @@ export function createSettingsMenu(
       void refresh();
     });
   });
+  const accountSignIn = document.createElement('button');
+  accountSignIn.type = 'button';
+  accountSignIn.className = 'pressable';
+  accountSignIn.textContent = 'Sign in with Google';
+  accountSignIn.hidden = true;
+  bqMenu.append(accountSignIn);
+  accountSignIn.addEventListener('click', () => {
+    void startEasyAccessOAuth('google', document).then(result => {
+      if (!disposed && !menuHost.hidden && !result.ok) {
+        status.className = 'status error';
+        status.textContent = result.error || 'Could not start Google sign-in. Try again.';
+      }
+    });
+  });
   const calendarTitle = document.createElement('p');
   calendarTitle.className = 'section-title';
   calendarTitle.textContent = 'Google Calendar';
@@ -716,6 +730,7 @@ export function createSettingsMenu(
     accountLine.hidden = !accountEmail;
     accountLine.textContent = accountEmail ? `Signed in with IEX as ${accountEmail}` : '';
     accountSignOut.hidden = !accountEmail;
+    accountSignIn.hidden = Boolean(accountEmail);
     darkInput.checked = resolveTheme(preference.theme, Boolean(media?.matches)) === 'dark';
     darkInput.disabled = !actions.darkAvailable();
     upcoming.hidden = !actions.hasUpcoming();

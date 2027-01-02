@@ -20,6 +20,9 @@ function env(kv: FakeKV): TurnstileEnv {
   return {
     ASSETS: { fetch: async () => new Response('site', { headers: { 'content-type': 'text/html' } }) },
     REMINDERS: kv,
+    SUPABASE_SECRET_KEY: 'sb_secret_test',
+    BREVO_API_KEY: 'brevo-test-key',
+    EMAIL_FROM: 'BetterQuest Notifications <betterquest@iexdevs.com>',
   };
 }
 
@@ -30,10 +33,27 @@ function fakeGoTrue(calls: { path: string; apikey?: string; body?: Record<string
     const headers = (init?.headers ?? {}) as Record<string, string>;
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : undefined;
     calls.push({ path: url.pathname, apikey: headers.apikey, body });
+    if (url.origin === 'https://api.brevo.com') {
+      calls.push({ path: 'brevo', body: body as Record<string, unknown> });
+      return new Response(JSON.stringify({ messageId: 'brevo-1' }), { status: 201, headers: { 'content-type': 'application/json' } });
+    }
+    if (url.pathname.endsWith('/auth/v1/admin/generate_link')) {
+      assert.equal(headers.apikey, 'sb_secret_test', 'admin mint uses the secret key');
+      assert.equal(body?.type, 'magiclink');
+      return new Response(JSON.stringify({
+        email_otp: '123456',
+        action_link: 'https://dwzlgyyblmrqtrfjmfnk.supabase.co/auth/v1/verify?token=abc&type=magiclink&redirect_to=https%3A%2F%2Fbetterquest.iexdevs.com%2F__easyaccess%2Fconfirm',
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
     if (url.pathname.endsWith('/auth/v1/otp')) {
       return body?.email === 'sam@example.edu'
         ? new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } })
         : new Response(JSON.stringify({ error_code: 'otp_send_failed' }), { status: 500 });
+    }
+    if (url.pathname.endsWith('/auth/v1/token')) {
+      return body?.auth_code
+        ? new Response(JSON.stringify({ access_token: 'access-token-1', refresh_token: 'refresh-token-1', expires_in: 3600, user: { id: 'user-1', email: 'sam@example.edu' } }), { status: 200, headers: { 'content-type': 'application/json' } })
+        : new Response('{}', { status: 401 });
     }
     if (url.pathname.endsWith('/auth/v1/verify')) {
       return body?.token === '123456'
@@ -73,9 +93,14 @@ test('email code flow creates the account identity: OTP send then verify returns
     const otp = await handleRequest(post('/__easyaccess/otp', { email: 'sam@example.edu' }), env(kv));
     assert.equal(otp.status, 200);
     assert.deepEqual(await otp.json(), { ok: true });
-    const otpCall = calls.find(c => c.path.endsWith('/auth/v1/otp'))!;
-    assert.equal(otpCall.body?.create_user, true, 'entering an email creates the EasyAccess account');
-    assert.ok(otpCall.apikey, 'the public publishable key identifies the project');
+    const mintCall = calls.find(c => c.path.endsWith('/auth/v1/admin/generate_link'))!;
+    assert.equal(mintCall.body?.create_user, undefined);
+    const brevoCall = calls.find(c => c.path === 'brevo')!;
+    assert.ok(brevoCall, 'the branded OTP email goes out through Brevo');
+    const html = String(brevoCall.body?.htmlContent ?? '');
+    assert.match(html, /123456/, 'code shown big in its own block');
+    assert.match(html, /Sign in with this link instead/);
+    assert.match(html, /code%3D123456/, 'magic link carries the code to the confirm page');
 
     const wrong = await handleRequest(post('/__easyaccess/verify', { email: 'sam@example.edu', code: '000000' }), env(kv));
     assert.equal(wrong.status, 401);
@@ -87,6 +112,43 @@ test('email code flow creates the account identity: OTP send then verify returns
     assert.equal(payload.accessToken, 'access-token-1');
     assert.equal(payload.userId, 'user-1');
     assert.equal(payload.email, 'sam@example.edu');
+  });
+});
+
+test('Google OAuth starts brokered by GoTrue and the callback lands on the confirm page with tokens in the fragment', async () => {
+  const kv = new FakeKV();
+  await withGoTrue(async () => {
+    const start = await handleRequest(post('/__easyaccess/oauth-url', { provider: 'google' }), env(kv));
+    assert.equal(start.status, 200);
+    const { url } = await start.json() as { url: string };
+    const authorize = new URL(url);
+    assert.equal(authorize.searchParams.get('provider'), 'google');
+    assert.ok(authorize.searchParams.get('code_challenge'));
+    const flow = new URL(authorize.searchParams.get('redirect_to')!).searchParams.get('flow')!;
+    assert.ok(flow);
+    const callback = await handleRequest(new Request(`https://betterquest.example/__easyaccess/callback?flow=${flow}&code=oauth-code`), env(kv));
+    assert.equal(callback.status, 302);
+    const location = callback.headers.get('location')!;
+    assert.match(location, /\/__easyaccess\/confirm#access_token=access-token-1/);
+    assert.match(location, /refresh_token=refresh-token-1/);
+    const replay = await handleRequest(new Request(`https://betterquest.example/__easyaccess/callback?flow=${flow}&code=oauth-code`), env(kv));
+    assert.match(replay.headers.get('location') ?? '', /error=1/, 'state is single-use');
+    const page = await handleRequest(new Request('https://betterquest.example/__easyaccess/confirm?code=123456'), env(kv));
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /Signing you in/);
+  });
+});
+
+test('without the admin secret, OTP falls back to the GoTrue native mailer', async () => {
+  const kv = new FakeKV();
+  await withGoTrue(async calls => {
+    const fallbackEnv = { ...env(kv), SUPABASE_SECRET_KEY: undefined };
+    const otp = await handleRequest(post('/__easyaccess/otp', { email: 'sam@example.edu' }), fallbackEnv);
+    assert.equal(otp.status, 200);
+    const nativeCall = calls.find(c => c.path.endsWith('/auth/v1/otp'))!;
+    assert.equal(nativeCall.body?.create_user, true, 'entering an email creates the EasyAccess account');
+    assert.ok(nativeCall.apikey, 'the public publishable key identifies the project');
+    assert.equal(calls.some(c => c.path === 'brevo'), false, 'no branded send without the admin key');
   });
 });
 

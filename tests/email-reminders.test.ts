@@ -356,7 +356,9 @@ test('reminder emails carry the IEXDevs tools footer, unsubscribe link, and help
   assert.match(built.html, /Plan courses/);
   assert.match(built.html, /https:\/\/utmax\.tech/);
   assert.match(built.html, /https:\/\/bida\.iexdevs\.com/);
-  assert.match(built.html, /Unsubscribe from these emails/);
+  assert.match(built.html, /Unsubscribe/);
+  assert.match(built.html, /href="https:\/\/iexdevs\.com"/);
+  assert.match(built.html, /Privacy Policy/);
   assert.match(built.html, /admin@iexdevs\.com/);
   assert.match(built.text, /More from IEXDevs:/);
   const on = remindersStateEmail('on', 'daily', 'sam@example.edu');
