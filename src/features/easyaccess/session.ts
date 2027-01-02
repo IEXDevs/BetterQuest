@@ -63,3 +63,24 @@ export async function pullSyncedPreferences(doc?: Document): Promise<boolean> {
   const result = await ask<{ ok?: boolean }>(doc, { type: 'betterquest:easyaccess:pull' });
   return result?.ok === true;
 }
+
+export interface GoogleCalendarStatusResult {
+  connected: boolean;
+  calendarId: string | null;
+}
+
+/** Starts the Google consent flow in a new tab (background opens it). */
+export async function connectGoogleCalendar(doc?: Document): Promise<EasyAccessResult> {
+  const result = await ask<EasyAccessResult>(doc, { type: 'betterquest:gcal:connect' });
+  return result?.ok ? { ok: true } : { ok: false, error: result?.error };
+}
+
+export async function googleCalendarStatus(doc?: Document): Promise<GoogleCalendarStatusResult> {
+  const result = await ask<GoogleCalendarStatusResult>(doc, { type: 'betterquest:gcal:status' });
+  return result?.connected ? { connected: true, calendarId: result.calendarId ?? null } : { connected: false, calendarId: null };
+}
+
+export async function disconnectGoogleCalendar(doc?: Document): Promise<boolean> {
+  const result = await ask<{ ok?: boolean }>(doc, { type: 'betterquest:gcal:disconnect' });
+  return result?.ok === true;
+}

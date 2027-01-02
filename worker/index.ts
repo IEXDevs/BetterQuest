@@ -1,9 +1,11 @@
 import { handleReminderConfirm, handleReminderSync, handleReminderUnsubscribe, runReminderSchedule, type ReminderEnv } from './reminders';
-import { handleEasyAccessOtp, handleEasyAccessPreferences, handleEasyAccessVerify, type EasyAccessEnv } from './easyaccess';
+import { handleEasyAccessOtp, handleEasyAccessPreferences, handleEasyAccessVerify } from './easyaccess';
+import { handleCalendarAuthorizeUrl, handleCalendarCallback, handleCalendarDisconnect, handleCalendarStatus, handleCalendarSync, type CalendarEnv } from './calendar';
 
 const VERIFY_PATH = '/__turnstile/verify';
 const REMINDERS_PREFIX = '/__reminders/';
 const EASYACCESS_PREFIX = '/__easyaccess/';
+const CALENDAR_PREFIX = '/__calendar/';
 const HUMAN_COOKIE_NAME = 'bq_human';
 const HUMAN_COOKIE_MAX_AGE_SECONDS = 24 * 60 * 60;
 const TURNSTILE_TOKEN_MAX_LENGTH = 2048;
@@ -23,7 +25,7 @@ export type TurnstileEnv = {
   NEXT_PUBLIC_TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   TURNSTILE_VERIFY_RATE_LIMITER?: RateLimitBinding;
-} & ReminderEnv & EasyAccessEnv;
+} & ReminderEnv & CalendarEnv;
 
 type TurnstileSiteverifyResult = {
   success?: boolean;
@@ -37,6 +39,14 @@ export async function handleRequest(request: Request, env: TurnstileEnv): Promis
   const url = new URL(request.url);
   if (url.pathname === VERIFY_PATH) {
     return handleVerification(request, env);
+  }
+  if (url.pathname.startsWith(CALENDAR_PREFIX)) {
+    if (url.pathname === '/__calendar/authorize-url') return handleCalendarAuthorizeUrl(request, env);
+    if (url.pathname === '/__calendar/callback') return handleCalendarCallback(request, env);
+    if (url.pathname === '/__calendar/sync') return handleCalendarSync(request, env);
+    if (url.pathname === '/__calendar/status') return handleCalendarStatus(request, env);
+    if (url.pathname === '/__calendar/disconnect') return handleCalendarDisconnect(request, env);
+    return jsonResponse({ ok: false, error: 'not_found' }, 404);
   }
   if (url.pathname.startsWith(EASYACCESS_PREFIX)) {
     if (url.pathname === '/__easyaccess/otp') return handleEasyAccessOtp(request, env);

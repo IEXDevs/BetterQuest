@@ -87,6 +87,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     body: [
       'EasyAccess is the shared IEXDevs login used by UTMAX, bIDA, and BetterQuest. Signing in is optional: you can use BetterQuest without an account. When you enter your email for reminders and verify the one-time code we send, that creates your EasyAccess account if you do not have one, or signs you in if you do.',
       'While signed in, BetterQuest syncs a limited set of preferences to IEXDevs servers so they follow you across devices: your theme, feature toggles, and email-reminder choice. Coursework, grades, answers, bookmarks, and streak history are not part of this sync. Your sign-in session stays in this device’s extension storage and is never synced.',
+      'If you connect Google Calendar, BetterQuest servers receive Google access granted by you, keep the refresh token encrypted, and maintain a separate “BetterQuest” calendar holding your assignment titles, courses, deadlines, and links. Disconnecting in BetterQuest settings revokes that access and deletes the stored token.',
     ],
   },
   {

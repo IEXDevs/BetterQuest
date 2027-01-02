@@ -4,6 +4,7 @@ import { chromeBackend, LocalRepository } from '../storage/repository';
 import { emailAddress, isSyncedPreferences, object } from '../shared/validation';
 import { BETTERQUEST_SITE_ORIGIN, INSTALL_THANK_YOU_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, UNINSTALL_CONFIRMATION_URL } from '../shared/site';
 import { syncEmailReminders } from '../features/email-reminders/sync';
+import { pushGoogleCalendar } from '../features/google-calendar/sync';
 import { syncedPreferencesFrom, type LocalState } from '../shared/models';
 
 const access = chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
@@ -29,6 +30,7 @@ chrome.runtime.onStartup?.addListener(() => {
     await pullSyncedPreferences().catch(() => undefined);
     const state = await repository.execute({ kind: 'state:read' });
     await syncEmailReminders(state).catch(() => undefined);
+    await syncCalendarFromState(state);
     void pushSyncedPreferences(state).catch(() => undefined);
   }).catch(() => undefined);
 });
@@ -248,8 +250,16 @@ async function pullSyncedPreferences(): Promise<boolean> {
       await chrome.storage.local.set({ [EASYACCESS_PREFS_SIG_KEY]: JSON.stringify(syncedPreferencesFrom(state.preferences)) });
     } catch { /* a duplicate push is harmless */ }
     await syncEmailReminders(state).catch(() => undefined);
+    await syncCalendarFromState(state);
     return true;
   } catch { return false; }
+}
+
+async function syncCalendarFromState(state: LocalState): Promise<void> {
+  try {
+    const token = await validEasyAccessToken();
+    if (token) await pushGoogleCalendar(state, token);
+  } catch { /* next cache change or startup retries */ }
 }
 
 type EasyAccessMessage =
@@ -353,6 +363,33 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
     return true;
   }
 
+  if (object(message) && typeof message.type === 'string' && message.type.startsWith('betterquest:gcal:')) {
+    void access.then(async (): Promise<Record<string, unknown>> => {
+      const token = await validEasyAccessToken();
+      if (!token) return { ok: false, connected: false, error: 'Sign in with IEX first, then connect Google Calendar.' };
+      if (message.type === 'betterquest:gcal:connect') {
+        const response = await workerEasyAccess('/__calendar/authorize-url', { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: '{}' });
+        const payload = await response.json().catch(() => ({})) as { url?: unknown; error?: unknown };
+        if (!response.ok || typeof payload.url !== 'string') {
+          return { ok: false, error: payload.error === 'calendar_not_configured' ? 'Google Calendar is not configured yet.' : 'Could not start Google sign-in. Try again.' };
+        }
+        await chrome.tabs.create({ url: payload.url, active: true });
+        return { ok: true };
+      }
+      if (message.type === 'betterquest:gcal:status') {
+        const response = await workerEasyAccess('/__calendar/status', { method: 'GET', headers: { authorization: `Bearer ${token}` } });
+        const payload = await response.json().catch(() => ({})) as { connected?: unknown; calendarId?: unknown };
+        return { ok: response.ok, connected: payload.connected === true, calendarId: typeof payload.calendarId === 'string' ? payload.calendarId : null };
+      }
+      if (message.type === 'betterquest:gcal:disconnect') {
+        const response = await workerEasyAccess('/__calendar/disconnect', { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: '{}' });
+        return { ok: response.ok };
+      }
+      return { ok: false };
+    }).then(result => reply(result), () => reply({ ok: false, error: 'Google Calendar is unavailable right now.' }));
+    return true;
+  }
+
   const easyAccessMessage = asEasyAccessMessage(message);
   if (easyAccessMessage) {
     void access.then(() => handleEasyAccessMessage(easyAccessMessage)).then(
@@ -377,6 +414,10 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
       if (command.kind === 'assignments:cache' || command.kind === 'assignment:completion:set' ||
         command.kind === 'assignment:progress:set' || command.kind === 'email-reminders:set' || command.kind === 'email-reminders:skip') {
         void syncEmailReminders(state).catch(() => undefined);
+      }
+      if (command.kind === 'assignments:cache' || command.kind === 'assignment:completion:set' ||
+        command.kind === 'assignment:progress:set') {
+        void syncCalendarFromState(state);
       }
       if (command.kind === 'feature:set' || command.kind === 'theme:set' ||
         command.kind === 'email-reminders:set' || command.kind === 'email-reminders:skip') {

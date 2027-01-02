@@ -7,7 +7,7 @@ import {
 } from '../../shared/models';
 import { ThemePreferences, resolveTheme } from '../theme/preferences';
 import { APPLE_SWITCH_CSS, PRESSABLE_CSS, createAppleSwitch } from './controls';
-import { easyAccessStatus, pullSyncedPreferences, sendEasyAccessCode, signOutEasyAccess, verifyEasyAccessCode } from '../easyaccess/session';
+import { connectGoogleCalendar, disconnectGoogleCalendar, easyAccessStatus, googleCalendarStatus, pullSyncedPreferences, sendEasyAccessCode, signOutEasyAccess, verifyEasyAccessCode } from '../easyaccess/session';
 import { EASYACCESS_URL } from '../../shared/site';
 
 export interface PreferencesSetupModal {
@@ -241,6 +241,8 @@ export function createPreferencesSetupModal(
       font: inherit; font-weight: 650;
     }
     .send-code-row { margin-top: 8px; }
+    .calendar-box { padding: 15px 0 4px; }
+    .calendar-btn { margin-top: 10px; }
     .actions { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
     .primary {
       width: 100%;
@@ -439,6 +441,21 @@ export function createPreferencesSetupModal(
   const animationsSwitch = toggleRow('Animations', 'Celebrations and motion.', prefsRows);
   const darkSwitch = toggleRow('Dark mode', 'Darken Quest pages. PDFs keep their colors.', prefsRows);
 
+  const calendarBox = document.createElement('div');
+  calendarBox.className = 'calendar-box';
+  const calendarTitle = document.createElement('span');
+  calendarTitle.className = 'row-title';
+  calendarTitle.textContent = 'Google Calendar';
+  const calendarStatus = document.createElement('span');
+  calendarStatus.className = 'row-desc';
+  calendarStatus.textContent = 'Homework on a separate BetterQuest calendar.';
+  const calendarButton = document.createElement('button');
+  calendarButton.type = 'button';
+  calendarButton.className = 'iex-btn pressable calendar-btn';
+  calendarButton.textContent = 'Connect Google Calendar';
+  calendarBox.append(calendarTitle, calendarStatus, calendarButton);
+  prefsRows.append(calendarBox);
+
   const actions = document.createElement('div');
   actions.className = 'actions';
   const saveButton = document.createElement('button');
@@ -534,6 +551,59 @@ export function createPreferencesSetupModal(
     emailInput.readOnly = Boolean(accountEmail);
     sendCodeRow.hidden = Boolean(accountEmail);
     codeRow.hidden = Boolean(accountEmail) || !codeSent;
+  }
+
+  let calendarConnected = false;
+  let calendarBusy = false;
+
+  function paintCalendar(): void {
+    calendarButton.textContent = calendarConnected ? 'Disconnect Google Calendar' : 'Connect Google Calendar';
+    calendarStatus.textContent = calendarConnected
+      ? 'Connected — homework syncs to your BetterQuest calendar.'
+      : 'Homework on a separate BetterQuest calendar.';
+  }
+
+  async function loadCalendarStatus(): Promise<void> {
+    const status = await googleCalendarStatus(document).catch(() => ({ connected: false, calendarId: null }));
+    if (disposed || host.hidden) return;
+    calendarConnected = status.connected;
+    paintCalendar();
+  }
+
+  async function toggleCalendar(): Promise<void> {
+    if (calendarBusy) return;
+    calendarBusy = true;
+    try {
+      if (calendarConnected) {
+        await disconnectGoogleCalendar(document).catch(() => false);
+        calendarConnected = false;
+        paintCalendar();
+        return;
+      }
+      const started = await connectGoogleCalendar(document);
+      if (!started.ok) {
+        calendarStatus.textContent = started.error || 'Could not start Google sign-in. Try again.';
+        await flashButton(calendarButton, false);
+        return;
+      }
+      for (let attempt = 0; attempt < 36 && !disposed && !host.hidden; attempt += 1) {
+        await new Promise(resolve => setTimeout(resolve, 2500));
+        const status = await googleCalendarStatus(document).catch(() => ({ connected: false, calendarId: null }));
+        if (status.connected) {
+          calendarConnected = true;
+          paintCalendar();
+          await flashButton(calendarButton, true, 'Connected ✓');
+          paintCalendar();
+          return;
+        }
+      }
+      if (!disposed && !host.hidden) {
+        calendarStatus.textContent = 'Google sign-in did not finish. Try again.';
+        await flashButton(calendarButton, false);
+      }
+    } finally {
+      calendarBusy = false;
+    }
   }
 
   async function loadAccount(): Promise<void> {
@@ -678,6 +748,7 @@ export function createPreferencesSetupModal(
     setInert(true);
     focusFirst();
     void loadAccount();
+    void loadCalendarStatus();
   }
 
   function close(): void {
@@ -799,6 +870,7 @@ export function createPreferencesSetupModal(
       paintSummary();
     } finally { accountBusy = false; }
   }, { signal });
+  calendarButton.addEventListener('click', () => { void toggleCalendar(); }, { signal });
   sendCodeButton.addEventListener('click', () => { void requestCode(); }, { signal });
   verifyButton.addEventListener('click', () => { void verifyCode(); }, { signal });
   slotInputs.forEach((slot, index) => {

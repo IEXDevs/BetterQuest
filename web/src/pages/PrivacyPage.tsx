@@ -196,6 +196,12 @@ export function PrivacyPage() {
                   answers, bookmarks, and streak history are not part of this sync. Your sign-in session stays in
                   this device’s extension storage and is never synced.
                 </p>
+                <p>
+                  If you connect Google Calendar, BetterQuest servers receive Google access granted by you, keep the
+                  refresh token encrypted, and maintain a separate “BetterQuest” calendar holding your assignment
+                  titles, courses, deadlines, and links. Disconnecting in BetterQuest settings revokes that access
+                  and deletes the stored token.
+                </p>
               </section>
             </AnimatedContent>
 
