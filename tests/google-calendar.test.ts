@@ -172,6 +172,30 @@ test('sync without connecting returns not_connected; disconnect revokes and clea
   });
 });
 
+test('connect-with-refresh auto-connects after Google sign-in without the separate consent flow', async () => {
+  const kv = new FakeKV();
+  await withGoogle(async calls => {
+    const anon = await handleRequest(new Request('https://betterquest.example/__calendar/connect-with-refresh', {
+      method: 'POST', body: JSON.stringify({ refreshToken: 'refresh-1' }),
+    }), env(kv));
+    assert.equal(anon.status, 401);
+
+    const connected = await handleRequest(authed('/__calendar/connect-with-refresh', {
+      method: 'POST', body: JSON.stringify({ refreshToken: 'refresh-1' }),
+    }), env(kv));
+    assert.equal(connected.status, 200);
+    const payload = await connected.json() as { ok: boolean; calendarId: string };
+    assert.equal(payload.ok, true);
+    assert.equal(payload.calendarId, 'cal-1');
+    const stored = await kv.get('gcal:user-1');
+    assert.ok(stored && !stored.includes('refresh-1'), 'provider refresh token encrypted at rest');
+    assert.ok(calls.some(c => c.path.endsWith('/calendars/')), 'BetterQuest calendar created on auto-connect');
+
+    const status = await handleRequest(authed('/__calendar/status'), env(kv));
+    assert.equal(((await status.json()) as { connected: boolean }).connected, true);
+  });
+});
+
 test('calendar items include every cached assignment with completion from overrides and progress', () => {
   const state = emptyState();
   const pending = { ...assignment, id: 'course:x/assignment:pending', completion: 'not-completed' as const, deadline: { iso: '2026-10-09T05:00:00.000Z', label: null, timeZone: 'America/Chicago' } };

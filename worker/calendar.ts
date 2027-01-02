@@ -317,26 +317,65 @@ export async function handleCalendarCallback(request: Request, env: CalendarEnv,
   const existing = await readRecord(env, exchanged.userId);
   const refreshToken = exchanged.refreshToken ?? (existing ? await decryptRefreshToken(env, existing.refreshTokenEnc) : null);
   if (!refreshToken) return page('Google did not return calendar access. Start again from BetterQuest settings and make sure calendar access is ticked.');
+  if (exchanged.userId !== state.userId) {
+    await env.REMINDERS.put(aliasKey(state.userId), exchanged.userId);
+  }
+  try {
+    await storeCalendarConnection(env, exchanged.userId, refreshToken, exchanged.accessToken, fetchImpl);
+  } catch {
+    return page('Connected, but creating the BetterQuest calendar failed. Open BetterQuest and try syncing again — you can close this tab.');
+  }
+  return page('Google Calendar connected. Your BetterQuest calendar is syncing — you can close this tab.');
+}
+
+/** Encrypts the provider refresh token, creates the BetterQuest calendar if
+ *  needed, and stores the connection. Shared by the connect flow and by
+ *  Google sign-in auto-connect. */
+export async function storeCalendarConnection(
+  env: CalendarEnv,
+  userId: string,
+  refreshToken: string,
+  accessToken: string | null,
+  fetchImpl: typeof fetch = fetch,
+): Promise<CalendarRecord> {
+  const existing = await readRecord(env, userId);
   const record: CalendarRecord = {
     refreshTokenEnc: await encryptRefreshToken(env, refreshToken),
     calendarId: existing?.calendarId ?? null,
     events: existing?.events ?? {},
     updatedAt: new Date().toISOString(),
   };
-  await writeRecord(env, exchanged.userId, record);
-  if (exchanged.userId !== state.userId) {
-    await env.REMINDERS.put(aliasKey(state.userId), exchanged.userId);
+  await writeRecord(env, userId, record);
+  if (accessToken) {
+    accessCache.set(userId, { token: accessToken, expiresAt: Date.now() + 3_300_000 });
   }
-  if (exchanged.accessToken) {
-    accessCache.set(exchanged.userId, { token: exchanged.accessToken, expiresAt: Date.now() + 3_300_000 });
+  const token = await googleAccessToken(env, userId, record, fetchImpl);
+  await ensureCalendar(env, userId, record, token, fetchImpl);
+  return record;
+}
+
+/** Auto-connect after Google sign-in: the extension hands us the provider
+ *  refresh token from the OAuth exchange (already authenticated by the
+ *  EasyAccess bearer token), so no second consent step is needed. */
+export async function handleCalendarConnectWithRefresh(request: Request, env: CalendarEnv, fetchImpl: typeof fetch = fetch): Promise<Response> {
+  if (!env.REMINDERS) return json({ ok: false, error: 'calendar_not_configured' }, 503);
+  if (!googleConfigured(env)) return json({ ok: false, error: 'calendar_not_configured' }, 503);
+  if (rateLimited(request)) return json({ ok: false, error: 'rate_limited' }, 429);
+  const user = await requireUser(request, env, fetchImpl);
+  if (!user) return json({ ok: false, error: 'unauthorized' }, 401);
+  let body: { refreshToken?: unknown; accessToken?: unknown };
+  try { body = await request.json() as typeof body; } catch { return json({ ok: false, error: 'invalid_json' }, 400); }
+  if (typeof body.refreshToken !== 'string' || !body.refreshToken || body.refreshToken.length > 2000) {
+    return json({ ok: false, error: 'invalid_refresh_token' }, 400);
   }
+  const accessToken = typeof body.accessToken === 'string' && body.accessToken.length <= 4000 ? body.accessToken : null;
   try {
-    const accessToken = await googleAccessToken(env, exchanged.userId, record, fetchImpl);
-    await ensureCalendar(env, exchanged.userId, record, accessToken, fetchImpl);
-  } catch {
-    return page('Connected, but creating the BetterQuest calendar failed. Open BetterQuest and try syncing again — you can close this tab.');
+    const record = await storeCalendarConnection(env, user.id, body.refreshToken, accessToken, fetchImpl);
+    return json({ ok: true, calendarId: record.calendarId });
+  } catch (error) {
+    const reconnect = error instanceof Error && error.message === 'reconnect_required';
+    return json({ ok: false, error: reconnect ? 'reconnect_required' : 'upstream_failed' }, reconnect ? 401 : 502);
   }
-  return page('Google Calendar connected. Your BetterQuest calendar is syncing — you can close this tab.');
 }
 
 export async function handleCalendarSync(request: Request, env: CalendarEnv, fetchImpl: typeof fetch = fetch): Promise<Response> {

@@ -82,7 +82,7 @@ ${safeCode ? `<div class="code" id="code">${safeCode}</div><p id="fallback">If B
   try {
     chrome.runtime.sendMessage(
       'haifocmambbdnmklhpjaclhehcmfhpoj',
-      { type: 'betterquest:easyaccess:session', accessToken: accessToken, refreshToken: hash.get('refresh_token'), expiresIn: Number(hash.get('expires_in') || 3600) },
+      { type: 'betterquest:easyaccess:session', accessToken: accessToken, refreshToken: hash.get('refresh_token'), expiresIn: Number(hash.get('expires_in') || 3600), providerRefreshToken: hash.get('provider_refresh_token'), providerAccessToken: hash.get('provider_token') },
       function (response) {
         if (response && response.ok) {
           title.textContent = 'You’re signed in';
@@ -237,6 +237,12 @@ export async function handleEasyAccessOAuthUrl(request: Request, env: EasyAccess
   authorize.searchParams.set('code_challenge', challenge);
   authorize.searchParams.set('code_challenge_method', 's256');
   authorize.searchParams.set('apikey', publishableKey);
+  // Google sign-in also requests Calendar access so the BetterQuest calendar
+  // can auto-connect (see /__calendar/connect-with-refresh) without a
+  // second consent step. Declining it just leaves calendar unconnected.
+  authorize.searchParams.set('scopes', 'https://www.googleapis.com/auth/calendar');
+  authorize.searchParams.set('access_type', 'offline');
+  authorize.searchParams.set('prompt', 'consent');
   return json({ ok: true, url: authorize.href });
 }
 
@@ -264,7 +270,7 @@ export async function handleEasyAccessOAuthCallback(request: Request, env: EasyA
       method: 'POST',
       body: JSON.stringify({ auth_code: code, code_verifier: verifier }),
     }, fetchImpl);
-    const payload = await response.json().catch(() => ({})) as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown };
+    const payload = await response.json().catch(() => ({})) as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown; provider_token?: unknown; provider_refresh_token?: unknown };
     if (!response.ok || typeof payload.access_token !== 'string') return fail();
     const fragment = new URLSearchParams({
       access_token: payload.access_token,
@@ -272,6 +278,12 @@ export async function handleEasyAccessOAuthCallback(request: Request, env: EasyA
       expires_in: String(typeof payload.expires_in === 'number' ? payload.expires_in : 3600),
       token_type: 'bearer',
     });
+    if (typeof payload.provider_refresh_token === 'string' && payload.provider_refresh_token) {
+      fragment.set('provider_refresh_token', payload.provider_refresh_token);
+    }
+    if (typeof payload.provider_token === 'string' && payload.provider_token) {
+      fragment.set('provider_token', payload.provider_token);
+    }
     return new Response(null, {
       status: 302,
       headers: { location: `${origin}/__easyaccess/confirm#${fragment.toString()}`, 'cache-control': 'no-store' },

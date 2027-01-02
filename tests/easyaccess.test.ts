@@ -52,7 +52,7 @@ function fakeGoTrue(calls: { path: string; apikey?: string; body?: Record<string
     }
     if (url.pathname.endsWith('/auth/v1/token')) {
       return body?.auth_code
-        ? new Response(JSON.stringify({ access_token: 'access-token-1', refresh_token: 'refresh-token-1', expires_in: 3600, user: { id: 'user-1', email: 'sam@example.edu' } }), { status: 200, headers: { 'content-type': 'application/json' } })
+        ? new Response(JSON.stringify({ access_token: 'access-token-1', refresh_token: 'refresh-token-1', expires_in: 3600, provider_token: 'provider-access-1', provider_refresh_token: 'provider-refresh-1', user: { id: 'user-1', email: 'sam@example.edu' } }), { status: 200, headers: { 'content-type': 'application/json' } })
         : new Response('{}', { status: 401 });
     }
     if (url.pathname.endsWith('/auth/v1/verify')) {
@@ -123,6 +123,8 @@ test('Google OAuth starts brokered by GoTrue and the callback lands on the confi
     const { url } = await start.json() as { url: string };
     const authorize = new URL(url);
     assert.equal(authorize.searchParams.get('provider'), 'google');
+    assert.match(authorize.searchParams.get('scopes') ?? '', /auth\/calendar/, 'Google sign-in requests Calendar access so it can auto-connect');
+    assert.equal(authorize.searchParams.get('access_type'), 'offline');
     assert.ok(authorize.searchParams.get('code_challenge'));
     const flow = new URL(authorize.searchParams.get('redirect_to')!).searchParams.get('flow')!;
     assert.ok(flow);
@@ -131,6 +133,7 @@ test('Google OAuth starts brokered by GoTrue and the callback lands on the confi
     const location = callback.headers.get('location')!;
     assert.match(location, /\/__easyaccess\/confirm#access_token=access-token-1/);
     assert.match(location, /refresh_token=refresh-token-1/);
+    assert.match(location, /provider_refresh_token=provider-refresh-1/, 'provider tokens ride the fragment for calendar auto-connect');
     const replay = await handleRequest(new Request(`https://betterquest.example/__easyaccess/callback?flow=${flow}&code=oauth-code`), env(kv));
     assert.match(replay.headers.get('location') ?? '', /error=1/, 'state is single-use');
     const page = await handleRequest(new Request('https://betterquest.example/__easyaccess/confirm?code=123456'), env(kv));

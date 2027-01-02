@@ -900,8 +900,8 @@ export function createSettingsMenu(
         calendarStatusLine.textContent = status.connected
           ? 'Connected — homework syncs to your BetterQuest calendar.'
           : accountEmail
-            ? 'Homework synced to a separate BetterQuest calendar.'
-            : 'Sign in with IEX first, then connect Google Calendar.';
+            ? 'Not connected yet — connect it here anytime.'
+            : 'Sign in with Google to auto-connect. This link stays here in Settings → Google Calendar.';
       }).catch(() => undefined);
       if (state.streak) {
         const count = state.streak.current || 0;

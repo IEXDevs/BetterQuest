@@ -1,6 +1,6 @@
 import { handleReminderConfirm, handleReminderSync, handleReminderUnsubscribe, runReminderSchedule, type ReminderEnv } from './reminders';
 import { handleEasyAccessConfirmPage, handleEasyAccessOAuthCallback, handleEasyAccessOAuthUrl, handleEasyAccessOtp, handleEasyAccessPreferences, handleEasyAccessVerify } from './easyaccess';
-import { handleCalendarAuthorizeUrl, handleCalendarCallback, handleCalendarDisconnect, handleCalendarStatus, handleCalendarSync, type CalendarEnv } from './calendar';
+import { handleCalendarAuthorizeUrl, handleCalendarCallback, handleCalendarConnectWithRefresh, handleCalendarDisconnect, handleCalendarStatus, handleCalendarSync, type CalendarEnv } from './calendar';
 
 const VERIFY_PATH = '/__turnstile/verify';
 const REMINDERS_PREFIX = '/__reminders/';
@@ -43,6 +43,7 @@ export async function handleRequest(request: Request, env: TurnstileEnv): Promis
   if (url.pathname.startsWith(CALENDAR_PREFIX)) {
     if (url.pathname === '/__calendar/authorize-url') return handleCalendarAuthorizeUrl(request, env);
     if (url.pathname === '/__calendar/callback') return handleCalendarCallback(request, env);
+    if (url.pathname === '/__calendar/connect-with-refresh') return handleCalendarConnectWithRefresh(request, env);
     if (url.pathname === '/__calendar/sync') return handleCalendarSync(request, env);
     if (url.pathname === '/__calendar/status') return handleCalendarStatus(request, env);
     if (url.pathname === '/__calendar/disconnect') return handleCalendarDisconnect(request, env);

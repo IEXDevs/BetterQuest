@@ -69,6 +69,25 @@ chrome.runtime.onMessageExternal.addListener((message: unknown, sender, reply) =
       userId: user.id,
     });
     await pullSyncedPreferences().catch(() => undefined);
+    // Google sign-in carries calendar access with it: auto-connect the
+    // BetterQuest calendar from the provider refresh token, then sync.
+    const providerRefreshToken = typeof message.providerRefreshToken === 'string' ? message.providerRefreshToken : '';
+    if (providerRefreshToken) {
+      try {
+        const connected = await workerEasyAccess('/__calendar/connect-with-refresh', {
+          method: 'POST',
+          headers: { authorization: `Bearer ${accessToken}` },
+          body: JSON.stringify({
+            refreshToken: providerRefreshToken,
+            accessToken: typeof message.providerAccessToken === 'string' ? message.providerAccessToken : null,
+          }),
+        });
+        if (connected.ok) {
+          const state = await repository.execute({ kind: 'state:read' });
+          await syncCalendarFromState(state);
+        }
+      } catch { /* sign-in still succeeded; the connect button remains in settings */ }
+    }
     reply({ ok: true });
   }).catch(() => reply({ ok: false }));
   return true;
