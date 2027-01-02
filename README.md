@@ -34,7 +34,7 @@ Schedules: **Due within 24 hours** (the default — one email per assignment whe
 
 Server setup (the `REMINDERS` KV namespace is created and bound in `wrangler.jsonc`; the site works normally without the remaining steps):
 
-1. Set the Brevo secret locally with the Wrangler CLI: `npx wrangler secret put BREVO_API_KEY` (Brevo is the shared IEXDevs sender, from `auth@iexdevs.com`).
+1. Set the Brevo secret locally with the Wrangler CLI: `npx wrangler secret put BREVO_API_KEY` (mail sends from **BetterQuest Notifications <betterquest@iexdevs.com>**, an active Brevo sender on the authenticated iexdevs.com domain).
 2. Deploy with `npm run site:deploy`. The Worker declares an hourly cron trigger; due-soon checks run on every pass and the daily digest sends at 13:00 UTC.
 
 Pending means known-incomplete cached assignments that are not completed in Quest, manually marked done, or fully answered according to stored per-question progress. Answer values are never sent — only assignment titles, course titles, deadlines, and Quest links.

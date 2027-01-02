@@ -5,4 +5,4 @@ TURNSTILE_SECRET_KEY=
 # Optional homework email reminders (Brevo, the shared IEXDevs sender).
 # The REMINDERS KV namespace is bound in wrangler.jsonc; set the Brevo key here.
 BREVO_API_KEY=
-EMAIL_FROM=BetterQuest <auth@iexdevs.com>
+EMAIL_FROM=BetterQuest Notifications <betterquest@iexdevs.com>

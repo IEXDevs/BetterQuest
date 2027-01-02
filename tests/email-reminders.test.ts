@@ -170,7 +170,7 @@ function reminderEnv(kv: FakeKV): TurnstileEnv {
     ASSETS: { fetch: async () => new Response('site', { headers: { 'content-type': 'text/html' } }) },
     REMINDERS: kv,
     BREVO_API_KEY: 'test-key',
-    EMAIL_FROM: 'BetterQuest <auth@iexdevs.com>',
+    EMAIL_FROM: 'BetterQuest Notifications <betterquest@iexdevs.com>',
   };
 }
 
@@ -186,7 +186,8 @@ async function withCapturedMail(run: (sent: { to: string[]; subject: string }[])
     const headers = init?.headers as Record<string, string> | undefined;
     assert.equal(headers?.['api-key'], 'test-key', 'mail goes through Brevo with its API key');
     const body = JSON.parse(String(init?.body)) as { to: { email: string }[]; subject: string; sender: { email: string } };
-    assert.equal(body.sender.email, 'auth@iexdevs.com');
+    assert.equal(body.sender.email, 'betterquest@iexdevs.com');
+    assert.equal(body.sender.name, 'BetterQuest Notifications');
     sent.push({ to: body.to.map(recipient => recipient.email), subject: body.subject });
     return new Response(JSON.stringify({ id: 'mail-1' }), { status: 200, headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;

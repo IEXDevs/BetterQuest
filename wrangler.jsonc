@@ -5,7 +5,7 @@
   "main": "worker/index.ts",
   "vars": {
     "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAFFrbN2QT6tXZ0_h",
-    "EMAIL_FROM": "BetterQuest <auth@iexdevs.com>",
+    "EMAIL_FROM": "BetterQuest Notifications <betterquest@iexdevs.com>",
     "NEXT_PUBLIC_SUPABASE_URL": "https://dwzlgyyblmrqtrfjmfnk.supabase.co",
     "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_7e26qV7LweEXblxl3Arekw_GUTnA6iR"
   },
