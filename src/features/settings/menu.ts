@@ -4,7 +4,7 @@ import type { Subscribe } from '../assignments/section';
 import { ThemePreferences, resolveTheme } from '../theme/preferences';
 import type { QuestNavigationLink } from '../../content/navigation';
 import { APPLE_SWITCH_CSS, PRESSABLE_CSS, createAppleSwitch } from './controls';
-import { easyAccessStatus, signOutEasyAccess } from '../easyaccess/session';
+import { connectGoogleCalendar, disconnectGoogleCalendar, easyAccessStatus, googleCalendarStatus, signOutEasyAccess } from '../easyaccess/session';
 
 export type MenuView = 'betterquest' | 'quest';
 
@@ -575,6 +575,30 @@ export function createSettingsMenu(
       void refresh();
     });
   });
+  const calendarTitle = document.createElement('p');
+  calendarTitle.className = 'section-title';
+  calendarTitle.textContent = 'Google Calendar';
+  const calendarStatusLine = document.createElement('small');
+  calendarStatusLine.textContent = 'Homework synced to a separate BetterQuest calendar.';
+  const calendarButton = document.createElement('button');
+  calendarButton.type = 'button';
+  calendarButton.className = 'pressable';
+  calendarButton.textContent = 'Connect Google Calendar';
+  let calendarConnected = false;
+  bqMenu.append(calendarTitle, calendarStatusLine, calendarButton);
+  calendarButton.addEventListener('click', () => {
+    if (calendarConnected) {
+      void disconnectGoogleCalendar(document).then(() => { calendarConnected = false; void refresh(); });
+      return;
+    }
+    void connectGoogleCalendar(document).then(result => {
+      if (!disposed && !menuHost.hidden) {
+        calendarStatusLine.textContent = result.ok
+          ? 'Finish Google sign-in in the new tab, then reopen this menu.'
+          : (result.error || 'Sign in with IEX first, then connect Google Calendar.');
+      }
+    });
+  });
   emailSave.addEventListener('click', () => {
     const email = emailInput.value.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -853,6 +877,16 @@ export function createSettingsMenu(
         if (disposed || menuHost.hidden || current !== generation) return;
         accountEmail = status.signedIn ? status.email : null;
         paint();
+      }).catch(() => undefined);
+      void googleCalendarStatus(document).then(status => {
+        if (disposed || menuHost.hidden || current !== generation) return;
+        calendarConnected = status.connected;
+        calendarButton.textContent = status.connected ? 'Disconnect Google Calendar' : 'Connect Google Calendar';
+        calendarStatusLine.textContent = status.connected
+          ? 'Connected — homework syncs to your BetterQuest calendar.'
+          : accountEmail
+            ? 'Homework synced to a separate BetterQuest calendar.'
+            : 'Sign in with IEX first, then connect Google Calendar.';
       }).catch(() => undefined);
       if (state.streak) {
         const count = state.streak.current || 0;

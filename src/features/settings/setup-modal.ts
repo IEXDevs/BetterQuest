@@ -560,7 +560,9 @@ export function createPreferencesSetupModal(
     calendarButton.textContent = calendarConnected ? 'Disconnect Google Calendar' : 'Connect Google Calendar';
     calendarStatus.textContent = calendarConnected
       ? 'Connected — homework syncs to your BetterQuest calendar.'
-      : 'Homework on a separate BetterQuest calendar.';
+      : accountEmail
+        ? 'Homework on a separate BetterQuest calendar.'
+        : 'Sign in with IEX first, then connect Google Calendar.';
   }
 
   async function loadCalendarStatus(): Promise<void> {
@@ -612,6 +614,7 @@ export function createPreferencesSetupModal(
     accountEmail = status.signedIn ? status.email : null;
     paintAccount();
     paintSummary();
+    paintCalendar();
   }
 
   async function requestCode(): Promise<boolean> {
