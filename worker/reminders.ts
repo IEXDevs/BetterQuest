@@ -216,14 +216,11 @@ function deadlineText(item: ReminderPendingItem): string {
 export function buildReminderEmail(items: ReminderPendingItem[], mode: EmailReminderModeValue, now: Date = new Date(), unsubscribeUrl?: string): { subject: string; text: string; html: string } {
   const heading = mode === 'daily' ? 'Your pending homework' : 'Homework due within 24 hours';
   const subject = `${heading}: ${items.length} ${items.length === 1 ? 'assignment' : 'assignments'}`;
-  const intro = mode === 'daily'
-    ? `You have ${items.length} pending ${items.length === 1 ? 'assignment' : 'assignments'} across your courses.`
-    : `These ${items.length === 1 ? 'assignment is' : 'assignments are'} due within 24 hours.`;
   const lines = items.map(item => {
     const when = item.deadlineIso ? `${dueLabel(item, now).label} · ${deadlineText(item)}` : deadlineText(item);
     return `${item.title}${item.courseTitle ? ` (${item.courseTitle})` : ''}\n${when}\n${item.url}`;
   });
-  const text = `BetterQuest Notifications\n\n${heading}\n${intro}\n\n${lines.join('\n\n')}\n\n${HELP_LINE_TEXT}\nYou’re receiving this because you turned on homework email reminders in BetterQuest. Turn them off anytime in BetterQuest settings on Quest.\n\n${toolsFooterText(unsubscribeUrl)}`;
+  const text = `BetterQuest Notifications\n\n${heading}\n\n${lines.join('\n\n')}\n\n${HELP_LINE_TEXT}\nYou’re receiving this because you turned on homework email reminders in BetterQuest. Turn them off anytime in BetterQuest settings on Quest.\n\n${toolsFooterText(unsubscribeUrl)}`;
   const rows = items.map(item => {
     const due = dueLabel(item, now);
     const course = item.courseTitle ? `<span style="color:#71717a;font-size:13px"> · ${escapeHtml(item.courseTitle)}</span>` : '';
@@ -237,8 +234,7 @@ export function buildReminderEmail(items: ReminderPendingItem[], mode: EmailRemi
       <img src="https://betterquest.iexdevs.com/email/iex-banner.gif" alt="IEXDevs" width="504" style="display:block;width:100%;height:auto;border-radius:12px;margin:0 0 20px">
       <div style="font-size:13px;font-weight:700;letter-spacing:.02em;color:#71717a">BetterQuest Notifications</div>
       <h1 style="font-size:20px;line-height:1.3;margin:10px 0 6px">${heading}</h1>
-      <p style="margin:0;color:#52525b;font-size:14px;line-height:1.55">${intro}</p>
-      <div style="margin-top:8px">${rows}</div>
+      <div style="margin-top:4px">${rows}</div>
       <p style="margin:20px 0 0;padding-top:16px;border-top:1px solid #ececee;color:#52525b;font-size:13px;line-height:1.55">${HELP_LINE_HTML}</p>
       <p style="margin:10px 0 0;color:#a1a1aa;font-size:12px;line-height:1.55">You’re receiving this because you turned on homework email reminders in BetterQuest. Turn them off anytime in BetterQuest settings on Quest.</p>
       ${toolsFooterHtml(unsubscribeUrl)}
