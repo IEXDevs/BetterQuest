@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#09090b" />
+    <meta name="robots" content="noindex" />
+    <title>Email preview | BetterQuest</title>
+    <style>
+      body { margin: 0; background: #18181b; color: #fafafa; font-family: system-ui, -apple-system, sans-serif; }
+      .bar { max-width: 760px; margin: 0 auto; padding: 28px 16px 8px; }
+      .bar h1 { font-size: 20px; margin: 0 0 6px; }
+      .bar p { margin: 0; color: #a1a1aa; font-size: 14px; line-height: 1.55; }
+      .bar code { color: #e4e4e7; }
+      .sample { margin: 24px auto 40px; max-width: 760px; padding: 0 16px; }
+      .sample h2 { font-size: 14px; color: #a1a1aa; font-weight: 650; margin: 0 0 10px; }
+      .frame { border-radius: 12px; overflow: hidden; border: 1px solid #3f3f46; }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <h1>Email preview</h1>
+      <p>Sample renders of the real templates in <code>worker/reminders.ts</code> (<code>buildReminderEmail</code>, <code>confirmationEmail</code>). Keep this page in sync when the templates change. Replies route to admin@iexdevs.com.</p>
+    </div>
+
+    <div class="sample">
+      <h2>Reminder — due within 24 hours</h2>
+      <div class="frame">
+        <div style="background:#f4f4f5;padding:28px 12px;font-family:system-ui,-apple-system,sans-serif">
+          <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:16px;padding:28px 26px;color:#09090b">
+            <div style="font-size:13px;font-weight:700;letter-spacing:.02em;color:#71717a">BetterQuest Notifications</div>
+            <h1 style="font-size:20px;line-height:1.3;margin:10px 0 6px">Homework due within 24 hours</h1>
+            <p style="margin:0;color:#52525b;font-size:14px;line-height:1.55">These assignments are due within 24 hours.</p>
+            <div style="margin-top:8px">
+              <div style="padding:16px 0;border-top:1px solid #ececee">
+                <a href="#" style="color:#09090b;font-size:16px;font-weight:650;text-decoration:underline;text-underline-offset:3px">Limits and Continuity</a><span style="color:#71717a;font-size:13px"> · M 408D</span>
+                <div style="margin-top:4px;font-size:13px"><span style="color:#dc2626;font-weight:650">Overdue by 1 day</span><span style="color:#71717a"> · 1/2/2027, 11:59:00 PM</span></div>
+              </div>
+              <div style="padding:16px 0;border-top:1px solid #ececee">
+                <a href="#" style="color:#09090b;font-size:16px;font-weight:650;text-decoration:underline;text-underline-offset:3px">Series Test 4</a><span style="color:#71717a;font-size:13px"> · M 362K</span>
+                <div style="margin-top:4px;font-size:13px"><span style="color:#b45309;font-weight:650">Due within 24 hours</span><span style="color:#71717a"> · 1/2/2027, 11:59:00 PM</span></div>
+              </div>
+            </div>
+            <p style="margin:20px 0 0;padding-top:16px;border-top:1px solid #ececee;color:#52525b;font-size:13px;line-height:1.55">Questions? Reply to this email — it goes to <a href="mailto:admin@iexdevs.com" style="color:#09090b;text-decoration:underline;text-underline-offset:2px">admin@iexdevs.com</a>.</p>
+            <p style="margin:10px 0 0;color:#a1a1aa;font-size:12px;line-height:1.55">You’re receiving this because you turned on homework email reminders in BetterQuest. Turn them off anytime in BetterQuest settings on Quest.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sample">
+      <h2>Confirmation</h2>
+      <div class="frame">
+        <div style="background:#f4f4f5;padding:28px 12px;font-family:system-ui,-apple-system,sans-serif">
+          <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:16px;padding:28px 26px;color:#09090b">
+            <div style="font-size:13px;font-weight:700;letter-spacing:.02em;color:#71717a">BetterQuest Notifications</div>
+            <h1 style="font-size:20px;line-height:1.3;margin:10px 0 6px">Confirm your email reminders</h1>
+            <p style="margin:0;color:#52525b;font-size:14px;line-height:1.55">Confirm to start receiving pending homework reminders at this address.</p>
+            <p style="margin:22px 0 4px"><a href="#" style="display:inline-block;background:#09090b;color:#ffffff;text-decoration:none;font-weight:650;font-size:15px;padding:12px 24px;border-radius:999px">Confirm reminders</a></p>
+            <p style="margin:18px 0 0;padding-top:16px;border-top:1px solid #ececee;color:#52525b;font-size:13px;line-height:1.55">If you didn’t ask for this, ignore this email — no reminders will be sent.</p>
+            <p style="margin:10px 0 0;color:#a1a1aa;font-size:12px;line-height:1.55">Questions? Reply to this email — it goes to <a href="mailto:admin@iexdevs.com" style="color:#09090b;text-decoration:underline;text-underline-offset:2px">admin@iexdevs.com</a>.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

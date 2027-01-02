@@ -7,6 +7,7 @@ const cleanPageRoutes: Record<string, string> = {
   '/privacy': '/privacy/index.html',
   '/thank-you': '/thank-you/index.html',
   '/uninstall': '/uninstall/index.html',
+  '/email-preview': '/email-preview/index.html',
 };
 
 export default defineConfig({
@@ -51,6 +52,7 @@ export default defineConfig({
         privacy: resolve(__dirname, 'privacy/index.html'),
         thankYou: resolve(__dirname, 'thank-you/index.html'),
         uninstall: resolve(__dirname, 'uninstall/index.html'),
+        emailPreview: resolve(__dirname, 'email-preview/index.html'),
       },
     },
   },

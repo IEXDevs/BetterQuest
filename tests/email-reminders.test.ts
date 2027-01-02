@@ -185,9 +185,10 @@ async function withCapturedMail(run: (sent: { to: string[]; subject: string }[])
   globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
     const headers = init?.headers as Record<string, string> | undefined;
     assert.equal(headers?.['api-key'], 'test-key', 'mail goes through Brevo with its API key');
-    const body = JSON.parse(String(init?.body)) as { to: { email: string }[]; subject: string; sender: { email: string } };
+    const body = JSON.parse(String(init?.body)) as { to: { email: string }[]; subject: string; sender: { email: string; name?: string }; replyTo?: { email?: string } };
     assert.equal(body.sender.email, 'betterquest@iexdevs.com');
     assert.equal(body.sender.name, 'BetterQuest Notifications');
+    assert.equal((body as { replyTo?: { email?: string } }).replyTo?.email, 'admin@iexdevs.com', 'replies route to the monitored admin inbox, not the unmonitored sender');
     sent.push({ to: body.to.map(recipient => recipient.email), subject: body.subject });
     return new Response(JSON.stringify({ id: 'mail-1' }), { status: 200, headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;

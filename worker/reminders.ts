@@ -11,7 +11,12 @@ export interface ReminderEnv {
   REMINDERS?: ReminderKV;
   BREVO_API_KEY?: string;
   EMAIL_FROM?: string;
+  /** Inbox replies land in. betterquest@ itself is unmonitored, so replies
+   *  route to the central IEXDevs admin address by default. */
+  EMAIL_REPLY_TO?: string;
 }
+
+export const DEFAULT_REPLY_TO = 'admin@iexdevs.com';
 
 export interface ReminderPendingItem {
   id: string;
@@ -37,7 +42,7 @@ export interface ReminderSubscription {
   lastDailyDate?: string;
 }
 
-export interface OutboundEmail { to: string; subject: string; text: string; html: string }
+export interface OutboundEmail { to: string; subject: string; text: string; html: string; replyTo?: string }
 export type SendEmail = (env: ReminderEnv, message: OutboundEmail) => Promise<boolean>;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -119,12 +124,14 @@ export const sendViaBrevo: SendEmail = async (env, message) => {
   const from = env.EMAIL_FROM?.trim();
   if (!apiKey || !from) return false;
   try {
+    const replyTo = parseEmailAddress(message.replyTo?.trim() || env.EMAIL_REPLY_TO?.trim() || DEFAULT_REPLY_TO);
     const response = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: { 'api-key': apiKey, 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({
         sender: parseEmailAddress(from),
         to: [{ email: message.to }],
+        replyTo,
         subject: message.subject,
         textContent: message.text,
         htmlContent: message.html,
@@ -139,31 +146,75 @@ export const sendViaBrevo: SendEmail = async (env, message) => {
   }
 };
 
-export function buildReminderEmail(items: ReminderPendingItem[], mode: EmailReminderModeValue): { subject: string; text: string; html: string } {
+const HELP_LINE_HTML = `Questions? Reply to this email — it goes to <a href="mailto:${DEFAULT_REPLY_TO}" style="color:#09090b;text-decoration:underline;text-underline-offset:2px">${DEFAULT_REPLY_TO}</a>.`;
+const HELP_LINE_TEXT = `Questions? Reply to this email — it goes to ${DEFAULT_REPLY_TO}.`;
+
+function dueLabel(item: ReminderPendingItem, now: Date): { label: string; tone: string } {
+  if (!item.deadlineIso) return { label: item.deadlineLabel || 'No deadline listed', tone: '#71717a' };
+  const due = Date.parse(item.deadlineIso);
+  if (!Number.isFinite(due)) return { label: item.deadlineLabel || 'No deadline listed', tone: '#71717a' };
+  const diffMs = due - now.getTime();
+  const day = 24 * 60 * 60 * 1000;
+  if (diffMs < 0) {
+    const overdueDays = Math.floor(-diffMs / day);
+    return { label: overdueDays >= 1 ? `Overdue by ${overdueDays} ${overdueDays === 1 ? 'day' : 'days'}` : 'Overdue today', tone: '#dc2626' };
+  }
+  if (diffMs < day) return { label: 'Due within 24 hours', tone: '#b45309' };
+  const days = Math.floor(diffMs / day);
+  return { label: days === 1 ? 'Due tomorrow' : `Due in ${days} days`, tone: '#3f3f46' };
+}
+
+function deadlineText(item: ReminderPendingItem): string {
+  return item.deadlineIso
+    ? new Date(item.deadlineIso).toLocaleString('en-US', { timeZone: 'America/Chicago' })
+    : item.deadlineLabel || 'No deadline listed';
+}
+
+export function buildReminderEmail(items: ReminderPendingItem[], mode: EmailReminderModeValue, now: Date = new Date()): { subject: string; text: string; html: string } {
   const heading = mode === 'daily' ? 'Your pending homework' : 'Homework due within 24 hours';
   const subject = `${heading}: ${items.length} ${items.length === 1 ? 'assignment' : 'assignments'}`;
+  const intro = mode === 'daily'
+    ? `You have ${items.length} pending ${items.length === 1 ? 'assignment' : 'assignments'} across your courses.`
+    : `These ${items.length === 1 ? 'assignment is' : 'assignments are'} due within 24 hours.`;
   const lines = items.map(item => {
-    const when = item.deadlineIso
-      ? new Date(item.deadlineIso).toLocaleString('en-US', { timeZone: 'America/Chicago' })
-      : item.deadlineLabel || 'No deadline listed';
-    return `${item.title}${item.courseTitle ? ` (${item.courseTitle})` : ''} — ${when}\n${item.url}`;
+    const when = item.deadlineIso ? `${dueLabel(item, now).label} · ${deadlineText(item)}` : deadlineText(item);
+    return `${item.title}${item.courseTitle ? ` (${item.courseTitle})` : ''}\n${when}\n${item.url}`;
   });
-  const text = `${heading}\n\n${lines.join('\n\n')}\n\n— BetterQuest`;
+  const text = `BetterQuest Notifications\n\n${heading}\n${intro}\n\n${lines.join('\n\n')}\n\n${HELP_LINE_TEXT}\nYou’re receiving this because you turned on homework email reminders in BetterQuest. Turn them off anytime in BetterQuest settings on Quest.`;
   const rows = items.map(item => {
-    const when = item.deadlineIso
-      ? escapeHtml(new Date(item.deadlineIso).toLocaleString('en-US', { timeZone: 'America/Chicago' }))
-      : escapeHtml(item.deadlineLabel || 'No deadline listed');
-    const course = item.courseTitle ? ` <span style="color:#64748b">(${escapeHtml(item.courseTitle)})</span>` : '';
-    return `<li style="margin:0 0 14px"><a href="${escapeHtml(item.url)}" style="color:#1d4ed8;font-weight:600">${escapeHtml(item.title)}</a>${course}<br><span style="color:#475569;font-size:13px">${when}</span></li>`;
+    const due = dueLabel(item, now);
+    const course = item.courseTitle ? `<span style="color:#71717a;font-size:13px"> · ${escapeHtml(item.courseTitle)}</span>` : '';
+    return `<div style="padding:16px 0;border-top:1px solid #ececee">
+      <a href="${escapeHtml(item.url)}" style="color:#09090b;font-size:16px;font-weight:650;text-decoration:underline;text-underline-offset:3px">${escapeHtml(item.title)}</a>${course}
+      <div style="margin-top:4px;font-size:13px"><span style="color:${due.tone};font-weight:650">${escapeHtml(due.label)}</span><span style="color:#71717a"> · ${escapeHtml(deadlineText(item))}</span></div>
+    </div>`;
   }).join('');
-  const html = `<div style="font-family:system-ui,sans-serif;color:#0f172a;max-width:560px;margin:0 auto;padding:24px"><h1 style="font-size:20px;margin:0 0 16px">${heading}</h1><ul style="list-style:none;padding:0;margin:0;font-size:15px;line-height:1.5">${rows}</ul><p style="color:#94a3b8;font-size:12px;margin-top:24px">— BetterQuest</p></div>`;
+  const html = `<div style="background:#f4f4f5;padding:28px 12px;font-family:system-ui,-apple-system,sans-serif">
+    <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:16px;padding:28px 26px;color:#09090b">
+      <div style="font-size:13px;font-weight:700;letter-spacing:.02em;color:#71717a">BetterQuest Notifications</div>
+      <h1 style="font-size:20px;line-height:1.3;margin:10px 0 6px">${heading}</h1>
+      <p style="margin:0;color:#52525b;font-size:14px;line-height:1.55">${intro}</p>
+      <div style="margin-top:8px">${rows}</div>
+      <p style="margin:20px 0 0;padding-top:16px;border-top:1px solid #ececee;color:#52525b;font-size:13px;line-height:1.55">${HELP_LINE_HTML}</p>
+      <p style="margin:10px 0 0;color:#a1a1aa;font-size:12px;line-height:1.55">You’re receiving this because you turned on homework email reminders in BetterQuest. Turn them off anytime in BetterQuest settings on Quest.</p>
+    </div>
+  </div>`;
   return { subject, text, html };
 }
 
 function confirmationEmail(confirmUrl: string): OutboundEmail {
-  const text = `Confirm your BetterQuest homework email reminders by opening this link:\n${confirmUrl}\n\nIf you did not ask for this, ignore this email — no reminders will be sent.`;
-  const html = `<div style="font-family:system-ui,sans-serif;color:#0f172a;max-width:560px;margin:0 auto;padding:24px"><h1 style="font-size:20px;margin:0 0 16px">Confirm your email reminders</h1><p>Open this link to start receiving pending homework reminders:</p><p><a href="${escapeHtml(confirmUrl)}" style="color:#1d4ed8;font-weight:600">Confirm reminders</a></p><p style="color:#64748b;font-size:13px">If you did not ask for this, ignore this email — no reminders will be sent.</p></div>`;
-  return { to: '', subject: 'Confirm your BetterQuest email reminders', text, html };
+  const text = `Confirm your BetterQuest homework email reminders by opening this link:\n${confirmUrl}\n\nIf you didn’t ask for this, ignore this email — no reminders will be sent.\n\n${HELP_LINE_TEXT}`;
+  const html = `<div style="background:#f4f4f5;padding:28px 12px;font-family:system-ui,-apple-system,sans-serif">
+    <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:16px;padding:28px 26px;color:#09090b">
+      <div style="font-size:13px;font-weight:700;letter-spacing:.02em;color:#71717a">BetterQuest Notifications</div>
+      <h1 style="font-size:20px;line-height:1.3;margin:10px 0 6px">Confirm your email reminders</h1>
+      <p style="margin:0;color:#52525b;font-size:14px;line-height:1.55">Confirm to start receiving pending homework reminders at this address.</p>
+      <p style="margin:22px 0 4px"><a href="${escapeHtml(confirmUrl)}" style="display:inline-block;background:#09090b;color:#ffffff;text-decoration:none;font-weight:650;font-size:15px;padding:12px 24px;border-radius:999px">Confirm reminders</a></p>
+      <p style="margin:18px 0 0;padding-top:16px;border-top:1px solid #ececee;color:#52525b;font-size:13px;line-height:1.55">If you didn’t ask for this, ignore this email — no reminders will be sent.</p>
+      <p style="margin:10px 0 0;color:#a1a1aa;font-size:12px;line-height:1.55">${HELP_LINE_HTML}</p>
+    </div>
+  </div>`;
+  return { to: '', subject: 'Confirm your BetterQuest email reminders', text, html, replyTo: DEFAULT_REPLY_TO };
 }
 
 export async function handleReminderSync(request: Request, env: ReminderEnv, send: SendEmail = sendViaBrevo): Promise<Response> {
@@ -283,7 +334,7 @@ export async function runReminderSchedule(env: ReminderEnv, now: Date = new Date
         });
         if (due.length) {
           const message = buildReminderEmail(due, 'due-soon');
-          if (await send(env, { to: subscription.email, ...message })) {
+          if (await send(env, { to: subscription.email, replyTo: DEFAULT_REPLY_TO, ...message })) {
             sent += 1;
             for (const item of due) subscription.notified[`${item.id}|${item.deadlineIso}`] = true;
             changed = true;
@@ -293,7 +344,7 @@ export async function runReminderSchedule(env: ReminderEnv, now: Date = new Date
         const today = now.toISOString().slice(0, 10);
         if (subscription.pending.length && subscription.lastDailyDate !== today) {
           const message = buildReminderEmail(subscription.pending, 'daily');
-          if (await send(env, { to: subscription.email, ...message })) {
+          if (await send(env, { to: subscription.email, replyTo: DEFAULT_REPLY_TO, ...message })) {
             sent += 1;
             subscription.lastDailyDate = today;
             changed = true;
