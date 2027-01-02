@@ -28,11 +28,13 @@ export const IEXDEV_TOOLS = [
 
 function toolCardHtml(tool: (typeof IEXDEV_TOOLS)[number]): string {
   return `<div style="border:1px solid #e4e4e7;border-radius:14px;padding:18px 12px 16px;background:#ffffff;height:100%">
-      <div style="font-size:15px;font-weight:700;color:#09090b">${tool.category}</div>
-      <div style="font-size:12.5px;line-height:1.5;color:#71717a;margin-top:4px">${tool.description}</div>
-      <a href="${tool.url}" style="text-decoration:none;color:#27272a;display:inline-block;margin-top:14px">
-        <img src="${tool.logo}" alt="" height="${tool.logoHeight}" style="height:${tool.logoHeight}px;width:auto;max-width:150px;vertical-align:middle;border:0">
-        <span style="vertical-align:middle;margin-left:8px;font-size:14px;font-weight:650">${tool.name}</span>
+      <a href="${tool.url}" style="text-decoration:none;color:#27272a;display:block">
+        <div style="font-size:15px;font-weight:700;color:#09090b">${tool.category}</div>
+        <div style="font-size:12.5px;line-height:1.5;color:#71717a;margin-top:4px">${tool.description}</div>
+        <div style="margin-top:14px">
+          <img src="${tool.logo}" alt="" height="${tool.logoHeight}" style="height:${tool.logoHeight}px;width:auto;max-width:150px;vertical-align:middle;border:0">
+          <span style="vertical-align:middle;margin-left:8px;font-size:14px;font-weight:650;color:#27272a">${tool.name}</span>
+        </div>
       </a>
     </div>`;
 }
