@@ -20,10 +20,10 @@ export interface ReminderEnv {
 const SITE_ORIGIN_DEFAULT = 'https://betterquest.iexdevs.com';
 
 export const IEXDEV_TOOLS = [
-  { name: 'UTMAX', letter: 'U', color: '#4f46e5', url: 'https://utmax.tech', category: 'Plan courses', description: 'Course planning and registration help.' },
-  { name: 'bIDA', letter: 'b', color: '#0891b2', url: 'https://bida.iexdevs.com', category: 'Audit your degree', description: 'See how completed courses count toward your degree.' },
-  { name: 'UTMap', letter: 'M', color: '#d97706', url: 'https://utmap.app', category: 'Navigate campus', description: 'Maps, routes, and places around UT Austin.' },
-  { name: 'BetterQuest', letter: 'B', color: '#111827', url: 'https://betterquest.iexdevs.com', category: 'Track homework', description: 'Deadlines, streaks, and reminders for every course.' },
+  { name: 'UTMAX', logo: 'https://betterquest.iexdevs.com/email/utmax-logo.png', logoHeight: 30, letter: 'U', color: '#4f46e5', url: 'https://utmax.tech', category: 'Plan courses', description: 'Course planning and registration help.' },
+  { name: 'bIDA', logo: 'https://betterquest.iexdevs.com/email/bida-logo.png', logoHeight: 38, letter: 'b', color: '#0891b2', url: 'https://bida.iexdevs.com', category: 'Audit your degree', description: 'See how completed courses count toward your degree.' },
+  { name: 'UTMap', logo: 'https://betterquest.iexdevs.com/email/utmap-logo.png', logoHeight: 38, letter: 'M', color: '#d97706', url: 'https://utmap.app', category: 'Navigate campus', description: 'Maps, routes, and places around UT Austin.' },
+  { name: 'BetterQuest', logo: 'https://betterquest.iexdevs.com/email/betterquest-logo.png', logoHeight: 38, letter: 'B', color: '#111827', url: 'https://betterquest.iexdevs.com', category: 'Track homework', description: 'Deadlines, streaks, and reminders for every course.' },
 ] as const;
 
 function toolCardHtml(tool: (typeof IEXDEV_TOOLS)[number]): string {
@@ -31,8 +31,8 @@ function toolCardHtml(tool: (typeof IEXDEV_TOOLS)[number]): string {
       <div style="font-size:15px;font-weight:700;color:#09090b">${tool.category}</div>
       <div style="font-size:12.5px;line-height:1.5;color:#71717a;margin-top:4px">${tool.description}</div>
       <a href="${tool.url}" style="text-decoration:none;color:#27272a;display:inline-block;margin-top:14px">
-        <div style="width:40px;height:40px;border-radius:50%;background:${tool.color};color:#ffffff;font-size:16px;font-weight:700;line-height:40px;text-align:center;margin:0 auto">${tool.letter}</div>
-        <div style="margin-top:6px;font-size:13px;font-weight:650">${tool.name}</div>
+        <img src="${tool.logo}" alt="" height="${tool.logoHeight}" style="height:${tool.logoHeight}px;width:auto;max-width:150px;vertical-align:middle;border:0">
+        <span style="vertical-align:middle;margin-left:8px;font-size:14px;font-weight:650">${tool.name}</span>
       </a>
     </div>`;
 }
